@@ -1,0 +1,16 @@
+<!-- <script>
+  var includesArr = [
+    'BPMN.PROPERTYPACKAGES.MULTIINSTANCE_TYPEPACKAGE.MULTIINSTANCE_TYPE.TITLE'
+  ]
+</script> -->
+
+<span ng-if="!property.noValue && property.title !== '配置节点人员' && !property.noValue && property.title !== '配置节点角色' && !property.ignoreArrTypeTitle.includes(property.title)">{{property.value|limitTo:20}}</span>
+<span ng-if="!property.noValue && property.title == '配置节点人员' || !property.noValue && property.title == '配置节点角色'">{{property.userName|limitTo:20}}</span>
+<span ng-if="!property.noValue && property.value != null && property.value.length > 20 && !property.ignoreArrTypeTitle.includes(property.title)">...</span>
+<span ng-if="property.noValue && !property.ignoreArrTypeTitle.includes(property.title)" translate>PROPERTY.EMPTY</span>
+
+<!-- 审核顺序的默认值展示 -->
+<span ng-if="property.title == 'BPMN.PROPERTYPACKAGES.MULTIINSTANCE_TYPEPACKAGE.MULTIINSTANCE_TYPE.TITLE' && !property.noValue">{{property.value}}</span>
+  
+<!-- 完成条件的默认值展示 -->
+<span value="property" ng-if="property.title == 'BPMN.PROPERTYPACKAGES.MULTIINSTANCE_CONDITIONPACKAGE.MULTIINSTANCE_CONDITION.TITLE'">{{property.value}}</span>

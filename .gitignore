@@ -1,0 +1,114 @@
+# ============================================================
+# 提示：以 / 开头的规则只匹配仓库根目录；其余规则在任意层级生效
+# ============================================================
+
+# ---------- 操作系统 ----------
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ---------- 编辑器 / IDE ----------
+# Eclipse / STS / m2e：.project、.classpath、.factorypath 和 .settings 由
+# “导入 Maven 工程”自动生成，且绑定本机 Maven 仓库路径，不入库
+.metadata/
+.settings/
+.project
+.classpath
+.factorypath
+.apt_generated/
+.apt_generated_tests/
+bin/
+*.launch
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# VS Code
+.vscode/
+
+# ---------- Java / Maven 构建产物 ----------
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+# 保留 Maven / Gradle Wrapper（后续若引入 mvnw、gradlew）
+!**/maven-wrapper.jar
+!**/gradle-wrapper.jar
+!**/gradle-wrapper.properties
+
+# JVM 崩溃日志与堆转储
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# maven-release-plugin 等插件临时文件
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.flattened-pom.xml
+
+# ---------- 前端 / Node ----------
+node_modules/
+dist/
+coverage/
+.nyc_output/
+.npm/
+.pnpm-store/
+.yarn/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+.sass-cache/
+
+# 包管理器调试日志
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ---------- 本地环境变量 ----------
+# web/.env.development、.env.test、.env.gray、.env.simulation、.env.production
+# 属于团队共享配置，需要入库；此处只忽略个人本地覆盖文件
+.env
+.env.local
+.env.*.local
+*.local.properties
+application-local.yml
+application-*.local.yml
+bootstrap-local.yml
+
+# ---------- 日志与临时文件 ----------
+# 注意：不要写 log/，否则会误伤 Java 包 com/bw/log
+logs/
+*.log
+temp/
+tmp/
+*.pid
+*.seed
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
+*.swp
+*.swo
+
+# ---------- 本地工具 / AI 助手配置 ----------
+.claude/settings.local.json
+.cursor/
+.aider*

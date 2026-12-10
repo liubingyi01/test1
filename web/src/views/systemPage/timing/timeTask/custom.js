@@ -1,0 +1,150 @@
+export const searchList = [
+  { label: "任务名称", prop: "fdName", type: "search" },
+];
+
+export const tableList = [
+  { label: "操作", prop: "btns", type: "custom", fixed: "left", width: 280 },
+  {
+    label: "任务名称",
+    prop: "fdName",
+    type: "text",
+    width: 180,
+  },
+  { label: "分类", prop: "groupName", type: "text" },
+  { label: "任务类型", prop: "fdConfigType", type: "text" },
+  { label: "任务模式", prop: "fdPattern", type: "text" },
+  {
+    label: "CRON表达式",
+    prop: "fdCron",
+    type: "text",
+    width: 130,
+  },
+  {
+    label: "BEAN名称",
+    prop: "fdBean",
+    type: "text",
+    width: 130,
+  },
+  {
+    label: "引用BEAN名称",
+    prop: "fdRefBean",
+    type: "text",
+    width: 150,
+  },
+  {
+    label: "Method名称",
+    prop: "fdMethod",
+    type: "text",
+    width: 150,
+  },
+  { label: "请求Url", prop: "fdUrl", type: "text" },
+  { label: "Url参数", prop: "fdUrlParam", type: "text" },
+  {
+    label: "计划执行错误策略",
+    prop: "misfirePolicyName",
+    type: "text",
+    width: 180,
+  },
+  {
+    label: "是否并发执行",
+    prop: "concurrentName",
+    type: "text",
+    width: 130,
+  },
+  {
+    label: "状态",
+    prop: "stateName",
+    type: "text",
+    width: 130,
+  },
+  {
+    label: "创建时间",
+    prop: "fdCreateTime",
+    type: "text",
+    width: 130,
+  },
+  {
+    label: "最后一次完成时间",
+    prop: "fdLastTime",
+    type: "text",
+    width: 180,
+  },
+  {
+    label: "预计下次执行时间",
+    prop: "fdNextTime",
+    type: "text",
+    width: 180,
+  },
+];
+
+export const formlist = [
+  {
+    label: "任务名称",
+    prop: "fdName",
+    type: "text",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "分类",
+    prop: "fdGroup",
+    type: "select",
+    width: 45,
+  },
+  {
+    label: "计划执行错误策略",
+    prop: "fdMisfirePolicy",
+    type: "select",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "是否并发执行",
+    prop: "fdConcurrent",
+    type: "select",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "状态",
+    prop: "fdState",
+    type: "select",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "任务模型",
+    prop: "fdPattern",
+    type: "select",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "BEAN名称",
+    prop: "fdBean",
+    type: "text",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "CRON表达式",
+    prop: "fdCron",
+    type: "text",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "请求url",
+    prop: "fdUrl",
+    type: "text",
+    width: 45,
+    required: true,
+  },
+  {
+    label: "Url参数",
+    prop: "fdUrlParam",
+    type: "text",
+    width: 45,
+    required: true,
+  },
+];

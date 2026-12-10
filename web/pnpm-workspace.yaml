@@ -1,0 +1,9 @@
+allowBuilds:
+  '@parcel/watcher': false
+  core-js: false
+  ejs: false
+  es5-ext: false
+  highlight.js: false
+  yorkie: false
+minimumReleaseAgeExclude:
+  - sm-crypto@0.5.9

@@ -1,0 +1,201 @@
+#【使用tomcat启动忽略此部分配置 start】
+server:
+  port: 15052
+  servlet:
+    context-path: /
+#【使用tomcat启动忽略此部分配置 end】
+spring:
+  application:
+    name: test
+  jackson:
+    # 设置时区和日期格式
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    # 日期序列化为字符串
+    serialization:
+      write-dates-as-timestamps: false
+  #数据库配置
+  datasource:
+    #指定连接池
+    type: com.alibaba.druid.pool.DruidDataSource
+    druid:
+      initialSize: 5
+      maxActive: 200
+      minIdle: 5
+      maxIdle: 200
+      maxWait: 60000
+      validationQuery: SELECT 1
+      testWhileIdle: true
+      testOnBorrow: false
+      testOnReturn: false
+      timeBetweenEvictionRunsMillis: 3600000
+      minEvictableIdleTimeMillis: 1800000
+      filters: stat
+      connectProperties: druid.stat.slowSqlMillis=5000
+  resources:
+    static-locations: ["classpath:/static"]
+  mvc:
+    static-path-pattern: /static/**
+    # 2.7.x版本Spring MVC 处理映射匹配的默认策略已从AntPathMatcher更改为PathPatternParser
+    pathmatch:
+      use-registered-suffix-pattern: true
+  freemarker:
+    prefer-file-system-access: false
+  #文件上传
+  servlet:
+    multipart:
+      resolve-lazily: false
+      max-file-size: 100000000
+      max-request-size: 100000000
+      enabled: true
+mybatis:
+  mapper-locations: classpath*:mybatis/sqlmap/**/${bwapp.sys.mybatis.mapdir}/*.xml,classpath*:mybatis/sqlmap/**/${bwapp.sys.mybatis.mapdir}/**/*.xml,classpath*:/META-INF/modeler-mybatis-mappings/*.xml
+  type-aliases-package: com.bw.**.model
+  configuration:
+    jdbc-type-for-null: NULL
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    #log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+    #log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+    map-underscore-to-camel-case: true
+  configuration-properties:
+    prefix:
+    blobType: BLOB
+    boolValue: TRUE
+  #自定义枚举转化类
+  type-handlers-package: com.bw.test.typehandlers
+druid:
+  allow: #允许登陆的IP地址
+    ip: 127.0.0.1
+    #禁用HTML页面上的“Reset All”功能
+    reset_enable:
+  login: #登陆的账户密码
+    user_name: admin
+bwapp:
+  enabled:
+    #开启缓存（不配置默认使用ehCache,memcached,redis）
+    cache: ehCache
+    login:
+      # 是否开启登录验证 true | false 默认开启
+      validatecode: false
+      # 是否开启登录失败次数限制验证 true | false 默认开启
+      limit: true
+      # 是否开启首次登录修改密码验证 true | false 默认关闭
+      updatepwd: false
+    #防重放
+    safeVerify: false
+    #系统初始化开关
+    initialize: true
+    #密码历史记录验证开关:false关闭，true打开(默认)
+  #    passwordHistory: true
+  login:
+    #登录策略 default 多地点同时登录 | single 多地点后面踢掉上个用户 | refuse 多地点后面的登录失败
+    strategy: default
+    # sessionguoqishijian  默认值15
+    sessionTime: 15
+    limit:
+      # WEB用户登录失败次数限制  默认值5
+      times: 5
+      # WEB用户锁定时间分钟   默认值20
+      locktime: 20
+      # WEB用户连续登录间隔分钟  默认值1
+      seqtime: 1
+  sys:
+    fileFilter:
+      enabled: false # pdf xss过滤拦截开关
+      extFilterUrl: # pdf xss过滤拦截 白名单
+    sqlFilter:
+      enabled: true # 特殊字符拦截开关
+      extFilterUrl: # 特殊字符拦截白名单
+    safeSql:
+      enable: true #开启全局sql安全拦截
+      excludeMethod:
+      #允许进行全局删除/更新的方法nameSpace_Test.deleteByPrimaryKey,nameSpace_Test.updatexx
+      #多个方法以逗号分隔，方法的格式是mapper的命名空间+方法名
+    # 鉴别是单体应用还是微服务应用 single|micro
+    type: single
+    # 系统编码：用户中心
+    code: 10
+    #项目对应opt配置的根目录 bwbootopts/xx ，用于公用模块指定对应配置文件目录
+    opt:
+      root: file:/bwdevopt/booway/test/
+    #系统 mybatis 对应数据库map目录 o:oracle | m:mysql| dm:达梦
+    mybatis:
+      mapdir: m
+    #用户会话类型 default|cacheMulti 缓存多系统
+    userSession: cacheMulti
+    password:
+      submitEncy: true
+      priKey: 15E99B44A57CBE3F819F9EBD75CC1C45068A75179196838DFF2B4A68F1043A02 #私钥
+    #referrer 内容
+    referrerPre:
+    ciphertextType: RSA
+    #请求加密开关:false关闭，true打开(国密)
+    req.encryption: false
+    #响应加密开关:false关闭，true打开(国密)
+    resp.encryption: false
+    #请求私钥集合以逗号分隔，只有在请求加密开关=true起作用
+    req.encryption.pri.front: 77713C0A054E023804FBBFCACF29330D16934A8E8896517BA4B8A4FF16EC4CD1
+    req.encryption.pri.back: 6FC12553E5056B20EF5633C39318EF96D0B8ED7FC4AA084E7055D6DA7F6BC547
+    #响应公钥，只有在响应加密开关=true起作用
+    resp.encryption.pri.front: 04237F9A432B1419FAACFE335D74638ED44CBD591C82A31890573FC5E8B5B1732
+    resp.encryption.pri.back: 846DF1570D42816B14DA6C4A41EC61C397C0F76B8FC04A7A9B47C56C3436DF847
+    att.extAllowedFileType: bwbd7,bwsd7,bpz17,bqd9,sqd9,bpq17,sbqd9,ssqd9,bps17,zwzj
+    config.encry: false
+  #附件信息配置
+  att:
+    midTableFlag: false
+    serverIp: localhost
+    serverPort: 80
+    pathRoot: /bwdata/upload/
+    pathTemp: /bwdata/upload/temp/
+    pathTemplate: /bwdata/upload/template/
+    #不配置或是配置default时标识不兼容IE8，设置safe_mode为兼容IE8模式
+    strategy: default
+  lucene:
+     path: /luceneindex/
+  operator:
+    #后台用户默认pd
+    defPd: B@oo@way@1!1
+  memcache:
+    #memcached服务端ip和端口号
+    server: 192.168.0.59:11211
+    #连接池初始连接数
+    initConn: 5
+    #连接池最小连接数
+    minConn: 5
+    #连接池最大连接数
+    maxConn: 250
+    #主线程睡眠时间
+    maintSleep: 30
+    #TCP参数
+    nagle: false
+    socketTO: 3000
+    #会话登出时间单位分钟
+    timeOut: 10
+  redisson:
+    address: redis://127.0.0.1:6379
+    codec: org.redisson.codec.JsonJacksonCodec;
+    connectTimeout: 10000
+    connectionMinimumIdleSize: 12
+    connectionPoolSize: 64
+    database: 0
+    dnsMonitoring: false
+    dnsMonitoringInterval: 5000.0
+    failedAttempts: 2
+    idleConnectionTimeout: 10000
+    pingTimeout: 1000
+    reconnectionTimeout: 3000
+    retryAttempts: 2
+    retryInterval: 1500
+    subscriptionConnectionMinimumIdleSize: 1
+    subscriptionConnectionPoolSize: 50
+    subscriptionsPerConnection: 5
+    thread: 4
+    timeout: 3000
+    bwCodec: "org.redisson.codec.JsonJacksonCodec"
+logging:
+  file: log_mis.log
+  level:
+    org.springframework.web: INFO
+    com.github.tobato: OFF
+packageName: test

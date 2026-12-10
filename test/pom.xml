@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.bw</groupId>
+        <artifactId>test1</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>test</artifactId>
+    <name>test</name>
+    <packaging>jar</packaging>
+    <version>1.0.0</version>
+    <description>test项目主POM</description>
+
+    <dependencies>
+        <!-- 业务模块（业务代码集中在 test-biz，随应用一起打包） -->
+        <dependency>
+            <groupId>com.bw</groupId>
+            <artifactId>test-biz</artifactId>
+        </dependency>
+         <!-- bw框架组件包 -->
+        <dependency>
+            <groupId>com.bw.security</groupId>
+            <artifactId>bw-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.security</groupId>
+            <artifactId>bw-security-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.weakcode</groupId>
+            <artifactId>bw-weakcode-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.core</groupId>
+            <artifactId>bw-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.boot</groupId>
+            <artifactId>bw-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.attachment</groupId>
+            <artifactId>bw-attachment</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.attachment</groupId>
+            <artifactId>bw-attachment-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-text</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-tomcat</artifactId>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.log</groupId>
+            <artifactId>bw-log-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.bw.dict</groupId>
+            <artifactId>bw-dict-web</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>test</finalName>
+        <plugins>
+            <!-- 打包插件 -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

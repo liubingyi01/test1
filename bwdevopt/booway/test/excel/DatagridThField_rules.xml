@@ -1,0 +1,6 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<rules>
+	<rowRule sheetName="Sheet1" rowHeadNum="0"  parseModel="0"
+		rowHeadEndNum="0" startRowNum="1" isAnalyzeHead="true" must="true">
+	</rowRule>
+</rules>

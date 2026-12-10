@@ -1,0 +1,38 @@
+<!-- ng-click="group.expanded = !group.expanded" -->
+<span ng-click="leftNav($index,group.name)">
+    <img ng-src="{{imgArr[$index]}}" width="24px;" height="24px;" class="ng-scope" src="{{imgArr[$index]}}">
+    <span style="display: none;" class="hideTitle">{{group.name | translate}}</span>
+    <!-- <i class="{{fontArr[$index]}}" style="width: 40px;height: 40px;"></i> -->
+    <!-- <span>
+       
+        <i class="glyphicon" style="float: right;" ng-class="{'glyphicon-chevron-right': !group.expanded, 'glyphicon-chevron-down': group.expanded}"></i>
+    </span> -->
+</span>
+
+<!-- Child groups -->
+<ul ng-repeat="group in group.groups"
+class="stencil-group stencil-group-non-root"
+ng-class="{collapsed: !group.expanded, 'first': $first}"
+ng-include="'editor-app/partials/stencil-item-template.html?version=5'">
+</ul>
+
+<!-- Group items -->
+<ul id="subNavWrap" class="subNavWrap">
+<p id="subNavTitle">
+    <span>{{title}}</span>
+    <i class="glyphicon glyphicon-remove" ng-click = "closeSubNav($index)"></i>
+</p>
+
+<li ng-repeat="item in stencilItemGroup.paletteItems" class="stencil-item"
+    id="{{item.id}}"
+    title="{{item.description | translate}}"
+    ng-model="draggedElement"
+    data-drag="true"
+    jqyoui-draggable="{onStart:'startDragCallback', onDrag:'dragCallback'}"
+    data-jqyoui-options="{revert: 'invalid', helper: 'clone', opacity : 0.5}">
+    <img ng-if="!item.customIcon" ng-src="editor-app/stencilsets/{{getStencilSetName()}}/icons/{{item.icon}}" width="16px;"
+         height="16px;"/>
+    <img ng-if="item.customIcon" ng-src="{{getImageUrl(item.icon)}}" width="16px;" height="16px;"/>
+    {{item.name | translate}}
+</li>
+</ul>

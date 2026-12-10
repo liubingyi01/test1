@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <!-- 不登录也能访问  -->
+    <anon>
+        <url>/druid/**</url>
+        <url>/403.do</url>
+        <url>/404.do</url>
+        <url>/500.do</url>
+        <url>/captcha.do</url>
+        <url>/doLogin.do</url>
+        <url>/logout.do</url>
+        <url>/sys/att/downAtt.do</url>
+        <url>/fileView/view.do</url><!-- Dop和kkFileView -->
+        <url>/pageoffice.js</url> <!-- PageOffice实现 -->
+        <url>/poserver.zz</url>
+        <url>/sealsetup.exe</url>
+        <url>/pobstyle.css</url>
+        <url>/posetup.exe</url>
+        <url>/fileView/pageOfficeView.do</url>
+        <url>/app/rest/models/**/thumbnail</url><!-- 流程组件 -->
+        <url>/sys/flowable/rest/models/**/bpmn20</url><!-- 流程组件 -->
+
+    </anon>
+
+    <!-- 登录后默认能访问  -->
+    <authc>
+        <url>/getUserInfo.do</url>
+        <url>/index.do</url>
+        <url>/downTempFile.do</url>
+        <url>/sys/att/list.do</url>
+        <url>/sys/att/download.do</url>
+        <url>/sys/att/delete.do</url>
+        <url>/sys/att/deleteBatch.do</url>
+        <url>/sys/att/upload.do</url>
+        <url>/common/queryDict.do</url><!-- runtime包公共接口 -->
+        <url>/common/downExcelError/**</url><!-- runtime包公共接口 -->
+    </authc>
+</root>

@@ -1,0 +1,7 @@
+spring:
+  #数据库配置
+  datasource:
+    url: jdbc:mysql://192.168.0.60:3306/test?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 
+    driver-class-name: com.mysql.jdbc.Driver

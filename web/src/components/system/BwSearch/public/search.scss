@@ -1,0 +1,76 @@
+// 动画样式
+.fade-list-enter-active {
+  opacity: 0;
+  transform: translateY(100%);
+  transition: all 0.35s;
+}
+.fade-list-enter-to {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.searchTable{
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  .searchForm{
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    .inputList{
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      .icon{
+        padding-right: 3px;
+      }
+      ::v-deep{
+        .el-input__inner{
+          width: 100px !important;
+        }
+      }
+    }
+  }
+  .popup{
+    width: auto;
+    max-width: 1155px;
+    box-shadow: 0 2px 12px 0 #ccc;
+    position: absolute;
+    box-sizing: border-box;
+    padding: 20px 5px 10px 5px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    top: 50px;
+    left: -5px;
+    border-radius: 5px;
+    z-index: 1999;
+    background: white;
+  }
+  ::v-deep{
+    .el-form-item__content{
+      width: 215px !important;
+      .el-input__inner{
+        width: 215px !important;
+      }
+    }
+    .el-form-item__label{
+      font-size: 13px !important;
+    }
+  } 
+  .btnSearch{
+    flex: 1;
+    display: flex;
+    align-items: center;
+    margin-left: 10px;
+    margin-bottom: 17px;
+    .btns-search-right{
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex: 1;
+    }
+  }
+}

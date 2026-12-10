@@ -1,0 +1,13 @@
+{
+  "skill_name": "web-permission-scanner",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "对 src/views/techProject 目录执行权限扫描，识别所有业务按钮并生成 v-permission 权限编码，同时收集页面和按钮的请求信息生成 JSON 配置文件",
+      "expected_output": "扫描 techProject 目录下的 Vue 文件，识别 el-button、a-button 等按钮元素，生成权限编码（如 techProject_add_xxx），添加 v-permission 属性，并生成 webPermissionClaude.json 配置文件",
+      "files": [
+        "src/views/techProject/index.vue"
+      ]
+    }
+  ]
+}

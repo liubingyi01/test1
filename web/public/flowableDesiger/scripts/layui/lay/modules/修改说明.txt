@@ -1,0 +1,26 @@
+1、修改table.js，添加表格td的title,806行
+	title="'+content+'" 此代码为新加的
+2、form.js获取当前选中项，解决ie8报错 176行注释
+	//f = t(l.options[l.selectedIndex]),//获取当前选中项，解决ie8报错
+	f = t(l.options[l.selectedIndex == -1 ? 0 : l.selectedIndex]),
+3、修改tree.js，添加懒加载功能，代码里有注释
+4、修改table.js，第699行，添加国密加密
+  if($bw.setter.SMSwitch){
+     data = bzcbSm2Encrypt(data)
+  }	
+4、修改table.js，第711行，根据是否需要解密设置dataType
+  ,dataType: $bw.setter.sys_resp_encryption ? 'text' : 'json'
+5、修改table.js，第714行，根据是否需要解密解析返回的res
+	if($bw.setter.sys_resp_encryption){
+	    var tempRes = bzcbSm2decrypt(res);
+      	res = JSON.parse(tempRes);
+	}
+6、修改form.js,第296行，校验提示信息一致性
+i.msg(f, {
+	icon: 5,
+	shift: 6
+})
+修改为
+i.msg(f)
+7、修改form.js,第182行，添加title提示，修改日期2020.12.4
+ + ('title="' + (d ? f.html() : "") + '"')

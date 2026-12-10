@@ -1,0 +1,41 @@
+{
+  "skill_name": "bw-vue-framework-usage-zh",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我需要创建一个用户管理页面，包含搜索表单、数据表格和新增弹窗，请帮我写出完整的页面代码",
+      "expected_output": "包含 BwSearch、BwTable、BwPopup、BwForm 组件的完整 Vue 页面代码，包含搜索区域、表格区域、弹窗表单",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "如何使用 BwForm 组件实现自定义验证？比如要验证投资金额不能超过100万",
+      "expected_output": "展示 BwForm 组件的 validate 属性用法，以及在 mounted 中绑定自定义验证函数的示例代码",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "表格里的日期列显示不正常，我想让日期格式化为 YYYY-MM-DD 怎么实现？",
+      "expected_output": "提供在 BwTable 中处理日期格式化的方法，可能使用 formatter 或自定义插槽",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "我的表单提交时验证不通过，但是没有看到错误信息，这是什么问题？",
+      "expected_output": "解释验证问题的常见原因，并提供解决方案",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "数据量很大，有几万条记录，表格渲染很慢有什么优化方法？",
+      "expected_output": "推荐使用 BwVirtualTable 或 BwVirtual 虚拟滚动组件来处理大数据集",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "我需要实现文件上传功能，应该用哪个组件？",
+      "expected_output": "推荐使用 BwUpload 组件，并说明支持的上传类型（localUpload/aliUpload/obsUpload等）",
+      "files": []
+    }
+  ]
+}
