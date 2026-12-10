@@ -6,6 +6,7 @@ import com.bw.biz.submission.model.SwProjectFile;
 import com.bw.biz.submission.service.ISwImportBatchService;
 import com.bw.biz.submission.service.ISwProjectFileService;
 import com.bw.biz.submission.service.ISwProjectService;
+import com.bw.test.extract.txn.SwExtractAppService;
 import com.bw.test.submission.support.BatchProgressHolder;
 import com.bw.test.submission.support.CostFileSelector;
 import com.bw.test.submission.support.FileContentTitleReader;
@@ -14,6 +15,7 @@ import com.bw.test.submission.support.FileNameTypeRecognizer;
 import com.bw.test.submission.support.FileTypeRecognizer;
 import com.bw.test.submission.support.ProjectAggregator;
 import com.bw.test.submission.support.SafeZipExtractor;
+import com.bw.test.submission.support.SwAttachmentStore;
 import com.bw.test.submission.support.VoltageExtractor;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -100,6 +102,29 @@ public class SwImportParseTask {
     /** 进程内批次进度缓存。 */
     @Autowired
     private BatchProgressHolder batchProgressHolder;
+
+    /**
+     * 送审文件附件化支撑类（把物理文件写入 {@code bw_attr_file} 并回填 {@code att_id}）。
+     *
+     * <p>用于补齐设计 01 §6.3「附件补充契约」：文件本体归框架附件表管，
+     * 业务表只存 {@code att_id}，下游（02 提取、{@code /reprocess} 重跑）按该 ID 取流。</p>
+     *
+     * <p><b>允许为 {@code null}</b>：生产环境由 Spring 注入；未装配时
+     * {@link #persistAttachmentQuietly(File, String, String)} 直接返回 {@code null}，
+     * 文件行退化为「无附件」而不是让工程解析失败。</p>
+     */
+    @Autowired(required = false)
+    private com.bw.test.submission.support.SwAttachmentStore swAttachmentStore;
+
+    /**
+     * 02 的提取应用服务（设计 02 §3.3「提取由 01 的异步线程池在链路中顺序调用」）。
+     *
+     * <p><b>允许为 {@code null}</b>：生产环境由 Spring 注入；未装配时
+     * {@link #runExtractQuietly(String)} 直接跳过提取，使 01 的单元测试
+     * 不必装配 02 的全套解析器与 DAO。</p>
+     */
+    @Autowired(required = false)
+    private SwExtractAppService swExtractAppService;
 
     /**
      * 执行一次批量导入的解析（设计 §7.2 步骤 4 的完整任务体）。
@@ -272,6 +297,8 @@ public class SwImportParseTask {
 
         // 子步 1：逐文件类型识别（先文件名、未命中再内容页，BR-001）
         List<SwProjectFile> entities = new ArrayList<SwProjectFile>();
+        // 与 entities 下标一一对应：物理文件清单，供子步 5 在工程落库后按工程 ID 附件化
+        List<File> physicalFiles = new ArrayList<File>();
         List<CostFileSelector.Candidate> costCandidates = new ArrayList<CostFileSelector.Candidate>();
         int sortNo = 1;
 
@@ -279,10 +306,11 @@ public class SwImportParseTask {
             if (entities.size() >= MAX_FILES_PER_PROJECT) {
                 break;
             }
+            File physical = resolvePhysicalFile(batch, f);
             FileTypeRecognizer.Result hit = fileNameTypeRecognizer.recognize(f.getFileName(), null);
             String source = "NAME";
             if (hit == null) {
-                String title = fileContentTitleReader.readTitle(resolvePhysicalFile(batch, f));
+                String title = fileContentTitleReader.readTitle(physical);
                 hit = fileContentTypeRecognizer.recognize(f.getFileName(), title);
                 source = hit == null ? "NONE" : "CONTENT";
             }
@@ -298,6 +326,8 @@ public class SwImportParseTask {
             entity.setIsExcluded(Integer.valueOf(0));
             entity.setSortNo(Integer.valueOf(sortNo++));
             entities.add(entity);
+            // 与 entities 下标一一对应，供子步 5 在工程落库后按工程 ID 附件化
+            physicalFiles.add(physical);
 
             if (hit == null) {
                 outcome.unrecognizedFiles++;
@@ -343,16 +373,97 @@ public class SwImportParseTask {
         project.setUpdateTime(now);
         swProjectService.add(project);
 
-        // 子步 5：落库文件清单（一个工程的文件一次写入）
-        for (SwProjectFile entity : entities) {
+        // 子步 5：落库文件清单（一个工程的文件一次写入），并把文件本体附件化
+        for (int i = 0; i < entities.size(); i++) {
+            SwProjectFile entity = entities.get(i);
             entity.setId(newId());
             entity.setProjectId(project.getId());
             entity.setCreateTime(now);
             entity.setUpdateTime(now);
+
+            // 附件实体化：把解压出的物理文件写入 bw_attr_file 并回填 att_id
+            // （设计 01 §6.3 附件补充契约）。此处必须用主表的 projectId 作 main_id，
+            // 使附件与工程可双向检索；失败降级为 null，不阻断本工程落库。
+            File physical = i < physicalFiles.size() ? physicalFiles.get(i) : null;
+            String attId = persistAttachmentQuietly(physical, project.getId(), entity.getFileName());
+            if (attId != null) {
+                entity.setAttId(attId);
+            }
+
             swProjectFileService.add(entity);
         }
 
+        // 子步 6：顺序调用 02 的工程造价信息提取（设计 02 §3.3
+        // 「提取由 01 的异步线程池在链路中顺序调用」）。
+        // 必须放在文件落库（含 att_id）之后，02 才能按 attId 取到文件流。
+        // 提取失败只降级该工程状态，绝不让导入批次整体失败。
+        runExtractQuietly(project.getId());
+
         return outcome;
+    }
+
+    /**
+     * 把物理文件附件化，任何失败都降级为 {@code null}。
+     *
+     * <p><b>作用</b>：为文件行取得 {@code att_id}，同时把「附件化是增强、不是前置条件」
+     * 这条语义收敛到一个空值安全的入口，避免 {@code swAttachmentStore} 未装配时 NPE。</p>
+     *
+     * <p><b>边界</b>：{@code swAttachmentStore} 为 {@code null}（未装配 / 单测简化）、
+     * {@code physical} 为空、或支撑类内部抛异常时，均返回 {@code null} 并记日志，
+     * <b>不向上抛</b>——文件行仍以 {@code att_id = null} 落库。</p>
+     *
+     * @param physical    物理文件，可为 {@code null}
+     * @param projectId   工程 ID，作为附件的 {@code main_id}
+     * @param displayName 展示文件名
+     * @return 附件 ID；无法附件化时返回 {@code null}
+     */
+    private String persistAttachmentQuietly(File physical, String projectId, String displayName) {
+        if (swAttachmentStore == null) {
+            return null;
+        }
+        try {
+            return swAttachmentStore.persist(physical, projectId, displayName);
+        } catch (RuntimeException e) {
+            LOG.warn("送审文件附件化失败（该文件以无附件落库）file=" + displayName
+                    + "，原因=" + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 在导入链路中顺序调用 02 的提取，并保证「提取失败不污染导入批次」。
+     *
+     * <p><b>作用</b>：补齐 S1 → S2 的接线缺口。设计 02 §3.3 原文要求提取由 01 的异步
+     * 线程池在链路中顺序调用；此前 02 只能手工打 {@code /extract/run.do}，自动链路是断的。</p>
+     *
+     * <p><b>解耦语义（关键）</b>：<br>
+     * ① 提取抛出的<b>任何</b> {@link RuntimeException}（含 02 自身的 {@code PARTIAL}/{@code FAILED}
+     * 判定异常）都在本方法内被吞掉并记日志，<b>不向 {@link #buildProject} 传播</b>——
+     * 否则该工程会被外层计为「导入失败」，把模块 02 的问题变成模块 01 的批次失败；<br>
+     * ② 提取状态由 02 自己写入工程状态与 {@code fail_reason}，01 不解释、不覆盖；<br>
+     * ③ 调用发生在<b>文件落库（含 att_id）之后</b>，保证 02 能按附件 ID 取到流。</p>
+     *
+     * @param projectId 已落库的工程 ID，非空
+     */
+    private void runExtractQuietly(String projectId) {
+        if (swExtractAppService == null) {
+            // 未装配 02 事务层（如部分单元测试）时降级为不提取，不影响导入主流程
+            LOG.info("未装配提取服务，跳过链路提取 projectId=" + projectId);
+            return;
+        }
+        try {
+            // 生产调用点：S1 导入链路顺序调用 S2 的提取（设计 02 §3.3）
+            com.bw.test.extract.dto.ExtractRunResp resp =
+                    swExtractAppService.extractAll(projectId, SwExtractAppService.MODE_ALL);
+            LOG.info("链路提取完成 projectId=" + projectId
+                    + ", 状态=" + (resp == null ? "UNKNOWN" : resp.getStatus())
+                    + ", 定额行数=" + (resp == null ? 0 : resp.getQuotaRowCount())
+                    + ", 工作量行数=" + (resp == null ? 0 : resp.getProposalRowCount()));
+        } catch (RuntimeException e) {
+            // 与 01 的批次状态解耦：提取失败不得让导入批次整体失败（本单 §二 ②）
+            LOG.warn("链路提取失败（不影响导入批次）projectId=" + projectId
+                    + "，原因=" + e.getMessage());
+        }
     }
 
     /**

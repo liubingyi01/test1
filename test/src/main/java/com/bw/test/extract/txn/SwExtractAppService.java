@@ -14,6 +14,7 @@ import com.bw.core.user.SysUserUtil;
 import com.bw.test.extract.dto.ExtractOverviewVO;
 import com.bw.test.extract.dto.ExtractRunResp;
 import com.bw.test.extract.support.ExtractTextUtils;
+import com.bw.test.extract.support.AttachmentFileStore;
 import com.bw.test.extract.support.ProposalTextReader;
 import com.bw.test.extract.support.ProposalTextResolver;
 import com.bw.test.extract.support.QuotaTableResolver;
@@ -140,6 +141,15 @@ public class SwExtractAppService extends BaseAppServiceImpl<SwQuotaItem> {
     /** 电压等级裁决器。 */
     @Autowired
     private VoltageLevelResolver voltageLevelResolver;
+
+    /**
+     * 附件文件读取契约（由 01 侧 {@code SwAttachmentStore} 提供实现）。
+     *
+     * <p>本切片只依赖这个只读抽象，不直接触碰 01 的附件写入逻辑——
+     * 保证 02 不越界写 01 领地，同时拿到「按 attId 取流」的能力。</p>
+     */
+    @Autowired
+    private AttachmentFileStore attachmentFileStore;
 
     /**
      * 返回基类所需的定额条目 Service。
@@ -754,31 +764,132 @@ public class SwExtractAppService extends BaseAppServiceImpl<SwQuotaItem> {
     }
 
     /**
-     * 定位文件在磁盘上的物理位置。
+     * 定位送审文件的物理内容，供解析器读取。
      *
-     * <p><b>边界</b>：01 模块落库时未保存绝对路径（安全考虑），本期按上传根目录 +
-     * 相对路径拼接；路径不存在时返回 {@code null}，由调用方跳过该文件，
-     * 不因单个文件缺失而整体失败。</p>
+     * <p><b>作用</b>：把「业务表里的一行送审文件」翻译成「可读的本地文件」。
+     * 实现走<b>唯一的附件路径</b>：01 在导入解析阶段已把文件写入框架附件表
+     * {@code bw_attr_file}，并把附件 ID 落在 {@code t_sw_project_file.att_id}；
+     * 本方法按该 {@code attId} 从 {@link AttachmentFileStore} 取流并落成临时文件。</p>
      *
-     * @param file 送审文件记录
-     * @return 磁盘文件；无法定位时返回 {@code null}
+     * <p><b>为什么不保留「按相对路径直读」的兜底</b>（本单核查结论）：<br>
+     * {@code folder_path} 存的是<b>压缩包内相对路径</b>，相对 JVM 工作目录解析必然不存在；
+     * 旧实现因此恒返回 {@code null}，导致 {@code extractAll} 恒判「未识别到造价文件」，
+     * UC-001 整条路径实质失效。保留该兜底会让「取不到文件」这个故障静默地伪装成
+     * 「路径没配好」，反而掩盖 {@code att_id} 未落库的真实缺陷。
+     * 因此 {@code att_id} 为空即视为该文件不可提取，由上层按设计文案判失败——
+     * 故障点单一且可诊断。</p>
+     *
+     * <p><b>关键边界</b>：{@code attId} 为空、附件不存在、取流或写盘失败
+     * 都返回 {@code null}，由调用方跳过该文件，
+     * <b>不因单个文件缺失而整体失败</b>（设计 02 §3.3 可用性）。</p>
+     *
+     * <p><b>临时文件生命周期</b>：由附件流落成的临时文件登记在
+     * {@code deleteOnExit}，随 JVM 退出清理；单次提取内不重复删除，
+     * 避免同一工程多个解析器复读时文件已消失。</p>
+     *
+     * @param file 送审文件记录，可为 {@code null}
+     * @return 可读的磁盘文件；无法定位时返回 {@code null}
      */
     private java.io.File resolvePhysicalFile(SwProjectFile file) {
         if (file == null) {
             return null;
         }
-        String path = file.getFolderPath();
-        if (path == null || path.trim().isEmpty()) {
-            path = file.getFileName();
-        }
-        if (path == null || path.trim().isEmpty()) {
+        return materializeFromAttachment(file);
+    }
+
+    /**
+     * 把附件流落成本地临时文件，供只认 {@code File} 的解析器读取。
+     *
+     * <p><b>为什么落文件而不是改解析器吃流</b>：{@code QuotaTableResolver} 与
+     * {@code ProposalTextReader} 的既有契约都是 {@code File}（且已各有单测覆盖），
+     * 为本次接线改造解析器签名会放大回归面；落一次临时文件是最小改动路径。</p>
+     *
+     * <p><b>边界</b>：{@code attId} 为空、流取不到、写盘失败都返回 {@code null} 并记日志，
+     * <b>不抛异常</b>——调用方按「此文件跳过」处理。</p>
+     *
+     * @param file 送审文件记录，非空
+     * @return 临时文件；取不到时为 {@code null}
+     */
+    private java.io.File materializeFromAttachment(SwProjectFile file) {
+        String attId = file.getAttId();
+        if (attId == null || attId.trim().isEmpty()) {
             return null;
         }
-        java.io.File physical = new java.io.File(path);
-        if (physical.exists() && physical.isFile()) {
-            return physical;
+
+        java.io.InputStream in = null;
+        java.io.OutputStream out = null;
+        try {
+            in = attachmentFileStore.openStream(attId);
+            if (in == null) {
+                LOG.info("附件流缺失，退回路径直读 attId=" + attId
+                        + ", file=" + file.getFileName());
+                return null;
+            }
+
+            // 临时文件后缀必须保留，解析器按扩展名分流（xlsx / xls / docx / doc）
+            String suffix = resolveSuffix(file, attId);
+            java.io.File temp = java.io.File.createTempFile("sw_ext_", suffix);
+            temp.deleteOnExit();
+
+            out = new java.io.FileOutputStream(temp);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+            return temp;
+        } catch (java.io.IOException e) {
+            LOG.warn("附件落临时文件失败 attId=" + attId + "，原因=" + e.getMessage());
+            return null;
+        } catch (RuntimeException e) {
+            LOG.warn("附件落临时文件异常 attId=" + attId + "，原因=" + e.getMessage());
+            return null;
+        } finally {
+            closeQuietly(in);
+            closeQuietly(out);
         }
-        return null;
+    }
+
+    /**
+     * 决定临时文件的扩展名：业务表 {@code file_ext} 优先，其次附件原名，最后用空后缀。
+     *
+     * <p><b>边界</b>：三处都取不到时返回空串，解析器会因无法按扩展名分流而判失败——
+     * 这比猜一个错误后缀更安全（猜 {@code .xlsx} 会让 docx 走 xlsx 分支报错）。</p>
+     *
+     * @param file  送审文件记录，非空
+     * @param attId 附件 ID，非空
+     * @return 带前导点的扩展名（如 {@code .xlsx}）；无法判定时返回空串
+     */
+    private String resolveSuffix(SwProjectFile file, String attId) {
+        String ext = file.getFileExt();
+        if (notBlank(ext)) {
+            return "." + ext.trim().toLowerCase();
+        }
+        String attName = attachmentFileStore.fileName(attId);
+        if (notBlank(attName)) {
+            int dot = attName.lastIndexOf('.');
+            if (dot >= 0 && dot < attName.length() - 1) {
+                return "." + attName.substring(dot + 1).toLowerCase();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 静默关闭流，关闭失败不抛出。
+     *
+     * @param closeable 待关闭对象，可为 {@code null}
+     */
+    private void closeQuietly(java.io.Closeable closeable) {
+        if (closeable == null) {
+            return;
+        }
+        try {
+            closeable.close();
+        } catch (java.io.IOException ignored) {
+            // 关闭失败不影响业务结果
+        }
     }
 
     /**

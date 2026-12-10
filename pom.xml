@@ -99,6 +99,12 @@
                 <artifactId>bw-attachment-web</artifactId>
                 <version>${bw.version}</version>
             </dependency>
+            <!-- 附件组件（业务侧）：IAttachFileInfoService / AttachFileInfo，供 test-biz 落库与取流 -->
+            <dependency>
+                <groupId>com.bw.attachment</groupId>
+                <artifactId>bw-attachment-core</artifactId>
+                <version>${bw.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.bw.boot</groupId>
                 <artifactId>bw-spring-boot-starter</artifactId>
