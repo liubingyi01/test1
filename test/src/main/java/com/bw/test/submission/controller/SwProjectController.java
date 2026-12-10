@@ -7,6 +7,7 @@ import com.bw.framework.dto.BwResult;
 import com.bw.log.annotation.OperateLog;
 import com.bw.log.constant.EventType;
 import com.bw.log.constant.RiskLevel;
+import com.bw.test.submission.support.SortParamSanitizer;
 import com.bw.test.submission.txn.SwProjectAppService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,6 +44,10 @@ public class SwProjectController extends ExtendController<SwProject> {
     @Autowired
     private SwProjectAppService swProjectAppService;
 
+    /** 排序参数净化器，补齐被覆盖掉的框架 {@code checkOrderBySelf} 白名单校验。 */
+    @Autowired
+    private SortParamSanitizer sortParamSanitizer;
+
     /**
      * 返回框架通用接口所需的 AppService。
      *
@@ -72,7 +77,15 @@ public class SwProjectController extends ExtendController<SwProject> {
      * {@code SwProjectAppService#loadProjects} 统一夹逼；请求体为 {@code null} 时按无条件
      * 分页返回。</p>
      *
-     * @param request 查询条件 + 分页参数，可为 {@code null}
+     * <p><b>🔴 排序参数边界（覆盖框架方法必须显式补齐的契约）</b>：Mapper 的排序段是
+     * {@code ORDER BY ${sortName} ${sortOrder}}，{@code ${}} 为原样拼接。框架原本在
+     * {@code load()} 取数前经 {@code checkOrderBySelf} 做白名单校验，覆盖后该链路不再执行，
+     * 故此处<b>必须</b>先经 {@link SortParamSanitizer#sanitize} 净化：
+     * {@code sortOrder} 仅允许 {@code asc} / {@code desc}；{@code sortName} 必须命中
+     * {@link SwProject} 的字段名（含父类），命中后转成 {@code t.UPPER_SNAKE}，
+     * 不命中即拒绝。非法排序参数一律返回失败态，<b>绝不透传到 Mapper</b>。</p>
+     *
+     * @param request 查询条件 + 分页参数 + 排序参数，可为 {@code null}
      * @return {@code BwResult<PageResp<ProjectListVO>>}，失败时返回失败态
      */
     @Override
@@ -82,7 +95,12 @@ public class SwProjectController extends ExtendController<SwProject> {
             eventType = EventType.SERVICE)
     public BwResult load(@RequestBody SwProject request) {
         try {
+            // 先净化排序参数，再取数：补齐被覆盖掉的框架白名单校验，堵住 ORDER BY 注入面
+            sortParamSanitizer.sanitize(request, SwProject.class);
             return BwResult.success(swProjectAppService.loadProjects(request));
+        } catch (IllegalArgumentException e) {
+            // 非法排序参数属可预期输入问题：返回失败态，不记错误日志
+            return BwResult.fail(e.getMessage());
         } catch (RuntimeException e) {
             // 查询失败不下抛，转统一失败态，避免前端拿到 500
             return BwResult.fail(e.getMessage());
