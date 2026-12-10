@@ -7,6 +7,7 @@
 -- ===== 变更记录 =====
 -- v1 | 2026-12-10 | LARI-13 | 新增 SW_IMPORT_TYPE / SW_BATCH_STATUS / SW_COST_FILE_TYPE / SW_PROJECT_STATUS / SW_FILE_TYPE 五个字典（Slice S1）
 -- v2 | 2026-12-10 | LARI-14 | 新增 SW_QUOTA_SOURCE 一个字典（Slice S2）
+-- v3 | 2026-12-10 | LARI-15 | 新增 SW_MATCH_SOURCE / SW_MATCH_STATUS 两个字典（Slice S3）
 -- ===================
 
 -- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
@@ -79,3 +80,27 @@ VALUES ('sw0000000000000000000000000000qsc', 'SW_QUOTA_SOURCE', '定额来源表
 INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
  ('sw00000000000000000000000000qsc1', 'sw0000000000000000000000000000qsc', 'TABLE_3A', '设备检修单位工程估算表（表三甲）', 'SW_QUOTA_SOURCE', 1, NULL, NULL),
  ('sw00000000000000000000000000qsc2', 'sw0000000000000000000000000000qsc', 'TABLE_3B', '建筑修缮单位工程估算表（表三乙）', 'SW_QUOTA_SOURCE', 2, NULL, NULL);
+-- ============================================================
+-- LARI-15（Slice S3 标准作业条目匹配）：作业匹配两个字典（设计 03 §4.3）
+--
+-- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
+-- 本段只追加，不改写 S1/S2 段落
+-- ============================================================
+DELETE FROM t_dict_code WHERE dict_id IN (
+    SELECT dict_id FROM t_dict_info WHERE dict_eng IN ('SW_MATCH_SOURCE', 'SW_MATCH_STATUS')
+);
+DELETE FROM t_dict_info WHERE dict_eng IN ('SW_MATCH_SOURCE', 'SW_MATCH_STATUS');
+
+-- 7) 匹配来源类型（设计 03 §4.3 第 1 项）
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000msc', 'SW_MATCH_SOURCE', '匹配来源类型', '1', '作业匹配：定额条目/技术实施方案');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000msc1', 'sw0000000000000000000000000000msc', 'QUOTA',    '定额条目',     'SW_MATCH_SOURCE', 1, NULL, NULL),
+ ('sw00000000000000000000000000msc2', 'sw0000000000000000000000000000msc', 'PROPOSAL', '技术实施方案', 'SW_MATCH_SOURCE', 2, NULL, NULL);
+
+-- 8) 作业匹配结果（设计 03 §4.3 第 2 项；对齐需求 00-全局.md §5「作业匹配结果」字典）
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000mst', 'SW_MATCH_STATUS', '作业匹配结果', '1', '作业匹配：已匹配/未匹配');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000mst1', 'sw0000000000000000000000000000mst', 'MATCHED',   '已匹配', 'SW_MATCH_STATUS', 1, NULL, NULL),
+ ('sw00000000000000000000000000mst2', 'sw0000000000000000000000000000mst', 'UNMATCHED', '未匹配', 'SW_MATCH_STATUS', 2, NULL, NULL);

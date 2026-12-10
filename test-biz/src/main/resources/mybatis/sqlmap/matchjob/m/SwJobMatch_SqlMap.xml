@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwJobMatch">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!--
+        排序：默认按来源类型升序 + 来源名称升序，保证同一工程的列表顺序稳定可核对。
+        设计 03 §5.2.2 未指定默认排序，取稳定键而非插入序（物理顺序不可依赖）。
+    -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.source_type ASC, t.source_name ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表（设计 03 §4.2 逐列，字段名与实体属性一一对应） -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.project_id      AS projectId,
+            t.source_type     AS sourceType,
+            t.source_id       AS sourceId,
+            t.source_name     AS sourceName,
+            t.source_code     AS sourceCode,
+            t.source_qty      AS sourceQty,
+            t.source_unit     AS sourceUnit,
+            t.job_id          AS jobId,
+            t.job_name        AS jobName,
+            t.job_unit        AS jobUnit,
+            t.labor_quota     AS laborQuota,
+            t.material_quota  AS materialQuota,
+            t.machine_quota   AS machineQuota,
+            t.total_quota     AS totalQuota,
+            t.match_status    AS matchStatus,
+            t.candidate_count AS candidateCount,
+            t.candidate_ids   AS candidateIds,
+            t.matched_keyword AS matchedKeyword,
+            t.unmatch_reason  AS unmatchReason,
+            t.data_issue      AS dataIssue,
+            t.creator         AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time     AS createTime,
+            t.update_time     AS updateTime
+        FROM t_sw_job_match t
+
+        ]]>
+    </sql>
+
+    <!--
+        匹配结果查询条件（设计 03 §5.2.2）：
+        projectId 精确（走 idx_project_id）、sourceType 精确、matchStatus 精确、
+        sourceCode 精确（前端「定额编码」搜索项 → source_code）、
+        sourceName 模糊（前端「项目名称」/「工作事项」搜索项 → source_name）、
+        candidateMoreThanOne=true 时追加 candidate_count > 1（设计 §5.2.2 入参）。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                and t.source_type = #{sourceType}
+            </if>
+            <if test="matchStatus != null and matchStatus != ''">
+                and t.match_status = #{matchStatus}
+            </if>
+            <if test="sourceCode != null and sourceCode != ''">
+                and t.source_code = #{sourceCode}
+            </if>
+            <if test="sourceName != null and sourceName != ''">
+                and t.source_name like concat('%', #{sourceName}, '%')
+            </if>
+            <if test="jobId != null and jobId != ''">
+                and t.job_id = #{jobId}
+            </if>
+            <if test="candidateMoreThanOne != null and candidateMoreThanOne">
+                and t.candidate_count &gt; 1
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条匹配结果（供候选查看定位 source_code / candidate_ids） -->
+    <select id="selectMatchById" resultType="swJobMatch" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!--
+        未匹配清单（设计 03 §5.2.4 / UC-003）：
+        条件固定为 project_id + match_status='UNMATCHED'，sourceType 可选过滤。
+        按来源类型 + 名称升序，便于人工逐条核对。
+    -->
+    <select id="selectUnmatched" resultType="swJobMatch" parameterType="java.util.Map">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{projectId}
+          and t.match_status = 'UNMATCHED'
+        <if test="sourceType != null and sourceType != ''">
+            and t.source_type = #{sourceType}
+        </if>
+        ORDER BY t.source_type ASC, t.source_name ASC, t.id ASC
+    </select>
+
+    <!-- 按工程统计匹配结果总数（含已匹配与未匹配） -->
+    <select id="countByProjectId" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_job_match t where t.project_id = #{value}
+    </select>
+
+    <!--
+        按来源类型 + 匹配状态统计（设计 03 §5.2.6 summary）：
+        三个条件均为等值，口径与 countByProjectId 可对账。
+    -->
+    <select id="countByTypeAndStatus" resultType="java.lang.Integer" parameterType="java.util.Map">
+        select count(*) from t_sw_job_match t
+        where t.project_id = #{projectId}
+          and t.source_type = #{sourceType}
+          and t.match_status = #{matchStatus}
+    </select>
+
+    <!-- 统计多候选行数（candidate_count > 1），供 summary 的 multiCandidateCount -->
+    <select id="countMultiCandidate" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_job_match t
+        where t.project_id = #{value} and t.candidate_count &gt; 1
+    </select>
+
+    <!-- 条件查询匹配结果列表 -->
+    <select id="selectByExample" resultType="swJobMatch" parameterType="swJobMatch">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swJobMatch">
+        select count(*) from t_sw_job_match t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（设计 03 §5.2.2 匹配结果列表） -->
+    <select id="selectByPage" resultType="swJobMatch" parameterType="swJobMatch">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 新增匹配结果 -->
+    <insert id="insert" parameterType="swJobMatch">
+        INSERT INTO t_sw_job_match
+            (id, project_id, source_type, source_id, source_name, source_code,
+             source_qty, source_unit, job_id, job_name, job_unit,
+             labor_quota, material_quota, machine_quota, total_quota,
+             match_status, candidate_count, candidate_ids, matched_keyword,
+             unmatch_reason, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{sourceType}, #{sourceId},
+             #{sourceName,jdbcType=VARCHAR}, #{sourceCode,jdbcType=VARCHAR},
+             #{sourceQty,jdbcType=DECIMAL}, #{sourceUnit,jdbcType=VARCHAR},
+             #{jobId,jdbcType=VARCHAR}, #{jobName,jdbcType=VARCHAR}, #{jobUnit,jdbcType=VARCHAR},
+             #{laborQuota,jdbcType=DECIMAL}, #{materialQuota,jdbcType=DECIMAL},
+             #{machineQuota,jdbcType=DECIMAL}, #{totalQuota,jdbcType=DECIMAL},
+             #{matchStatus}, #{candidateCount,jdbcType=INTEGER},
+             #{candidateIds,jdbcType=VARCHAR}, #{matchedKeyword,jdbcType=VARCHAR},
+             #{unmatchReason,jdbcType=VARCHAR}, #{dataIssue,jdbcType=VARCHAR},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入匹配结果（每 500 行一批，设计 03 §3.3 性能要求③） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_job_match
+            (id, project_id, source_type, source_id, source_name, source_code,
+             source_qty, source_unit, job_id, job_name, job_unit,
+             labor_quota, material_quota, machine_quota, total_quota,
+             match_status, candidate_count, candidate_ids, matched_keyword,
+             unmatch_reason, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.sourceType}, #{item.sourceId},
+             #{item.sourceName,jdbcType=VARCHAR}, #{item.sourceCode,jdbcType=VARCHAR},
+             #{item.sourceQty,jdbcType=DECIMAL}, #{item.sourceUnit,jdbcType=VARCHAR},
+             #{item.jobId,jdbcType=VARCHAR}, #{item.jobName,jdbcType=VARCHAR},
+             #{item.jobUnit,jdbcType=VARCHAR},
+             #{item.laborQuota,jdbcType=DECIMAL}, #{item.materialQuota,jdbcType=DECIMAL},
+             #{item.machineQuota,jdbcType=DECIMAL}, #{item.totalQuota,jdbcType=DECIMAL},
+             #{item.matchStatus}, #{item.candidateCount,jdbcType=INTEGER},
+             #{item.candidateIds,jdbcType=VARCHAR}, #{item.matchedKeyword,jdbcType=VARCHAR},
+             #{item.unmatchReason,jdbcType=VARCHAR}, #{item.dataIssue,jdbcType=VARCHAR},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_job_match where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_job_match where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部匹配结果（设计 03 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_job_match where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swJobMatch">
+        delete t from t_sw_job_match t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!--
+        按主键选择性更新：本模块只更新数据标注（人工不修正匹配结果，设计 §12.2 第 4 项），
+        其余列保留语句以符合模板惯例。
+    -->
+    <update id="updateByPrimaryKeySelective" parameterType="swJobMatch">
+        update t_sw_job_match
+        <set>
+            <if test="jobId != null">job_id = #{jobId,jdbcType=VARCHAR},</if>
+            <if test="jobName != null">job_name = #{jobName,jdbcType=VARCHAR},</if>
+            <if test="jobUnit != null">job_unit = #{jobUnit,jdbcType=VARCHAR},</if>
+            <if test="laborQuota != null">labor_quota = #{laborQuota,jdbcType=DECIMAL},</if>
+            <if test="materialQuota != null">material_quota = #{materialQuota,jdbcType=DECIMAL},</if>
+            <if test="machineQuota != null">machine_quota = #{machineQuota,jdbcType=DECIMAL},</if>
+            <if test="totalQuota != null">total_quota = #{totalQuota,jdbcType=DECIMAL},</if>
+            <if test="matchStatus != null">match_status = #{matchStatus},</if>
+            <if test="candidateCount != null">candidate_count = #{candidateCount,jdbcType=INTEGER},</if>
+            <if test="candidateIds != null">candidate_ids = #{candidateIds,jdbcType=VARCHAR},</if>
+            <if test="matchedKeyword != null">matched_keyword = #{matchedKeyword,jdbcType=VARCHAR},</if>
+            <if test="unmatchReason != null">unmatch_reason = #{unmatchReason,jdbcType=VARCHAR},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>

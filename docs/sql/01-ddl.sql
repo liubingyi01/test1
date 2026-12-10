@@ -6,6 +6,7 @@
 -- ===== 变更记录 =====
 -- v1 | 2026-12-10 | LARI-13 | 新增 t_sw_import_batch / t_sw_project / t_sw_project_file 三表（Slice S1）
 -- v2 | 2026-12-10 | LARI-14 | 新增 t_sw_quota_item / t_sw_proposal_item 两表（Slice S2）
+-- v3 | 2026-12-10 | LARI-15 | 新增 t_sw_std_job_ref / t_sw_std_job_keyword / t_sw_job_match 三表（Slice S3）
 -- ===================
 
 -- ============================================================
@@ -142,3 +143,95 @@ CREATE TABLE t_sw_proposal_item (
     INDEX idx_project_id (project_id),
     INDEX idx_source_file_id (source_file_id)
 ) COMMENT='技术实施方案工作量条目';
+
+-- ============================================================
+-- LARI-15（Slice S3 标准作业条目匹配）：三张新表（设计 03 §4.1）
+--
+-- t_sw_std_job_ref      标准作业条目只读映射（三库接入前的本地载体，供 LocalRefTableProvider）
+-- t_sw_std_job_keyword  标准作业关键字库（BR-005 最长关键字模糊匹配）
+-- t_sw_job_match        作业匹配结果（UC-001 定额匹配 + UC-002 工作量匹配产出，供 05 读取）
+--
+-- 本段只追加，不改写 S1/S2 段落。
+-- ============================================================
+
+-- ============================================================
+-- 标准作业条目只读映射表（供 LocalRefTableProvider 使用）
+-- 说明：这是「三库未接入」的本地替代载体，三库接入后本表可退化为缓存表或直接停用
+-- ============================================================
+CREATE TABLE t_sw_std_job_ref (
+    id              VARCHAR(40)   NOT NULL COMMENT '主键',
+    job_code        VARCHAR(100)  NOT NULL COMMENT '标准作业条目编码',
+    job_name        VARCHAR(500)  NOT NULL COMMENT '标准作业条目名称',
+    quota_code      VARCHAR(100)  COMMENT '关联定额编码（精确匹配用）',
+    voltage_level   VARCHAR(20)   COMMENT '适用电压等级，如 110kV',
+    device_type     VARCHAR(100)  COMMENT '设备类型',
+    job_unit        VARCHAR(50)   COMMENT '设备/项目单位',
+    labor_quota     DECIMAL(18,6) COMMENT '人工消耗量基准',
+    material_quota  DECIMAL(18,6) COMMENT '材料消耗量基准',
+    machine_quota   DECIMAL(18,6) COMMENT '机械消耗量基准',
+    total_quota     DECIMAL(18,6) COMMENT '合计消耗量基准',
+    source_lib      VARCHAR(50)   COMMENT '来源库标识（STD_JOB_PRICE / STD_MATERIAL / DEVICE_PRICE）',
+    sync_time       DATETIME      COMMENT '同步时间',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_job_code (job_code),
+    INDEX idx_quota_code (quota_code),
+    INDEX idx_voltage_level (voltage_level),
+    INDEX idx_device_type (device_type)
+) COMMENT='标准作业条目只读映射（三库接入前的本地载体）';
+
+-- ============================================================
+-- 标准作业关键字库（技术实施方案模糊匹配用）
+-- ============================================================
+CREATE TABLE t_sw_std_job_keyword (
+    id              VARCHAR(40)   NOT NULL COMMENT '主键',
+    keyword         VARCHAR(200)  NOT NULL COMMENT '关键字（长度即匹配优先级依据，BR-005 取最长）',
+    job_id          VARCHAR(40)   NOT NULL COMMENT '关联的标准作业条目ID（t_sw_std_job_ref.id）',
+    priority        INT           DEFAULT 0 COMMENT '同长度关键字的排序号',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_keyword (keyword),
+    INDEX idx_job_id (job_id)
+) COMMENT='标准作业关键字库';
+
+-- ============================================================
+-- 作业匹配结果表（UC-001 + UC-002 产出）
+-- ============================================================
+CREATE TABLE t_sw_job_match (
+    id              VARCHAR(40)   NOT NULL COMMENT '主键',
+    project_id      VARCHAR(40)   NOT NULL COMMENT '所属工程ID',
+    source_type     VARCHAR(20)   NOT NULL COMMENT '来源类型（字典 SW_MATCH_SOURCE：QUOTA-定额条目 / PROPOSAL-技术实施方案）',
+    source_id       VARCHAR(40)   NOT NULL COMMENT '来源条目ID（t_sw_quota_item.id 或 t_sw_proposal_item.id）',
+    source_name     VARCHAR(500)  COMMENT '来源条目名称（项目名称 / 工作事项）',
+    source_code     VARCHAR(100)  COMMENT '来源编码（定额编码，PROPOSAL 时为空）',
+    source_qty      DECIMAL(18,6) COMMENT '来源数量（定额数量 / 工作量数值）',
+    source_unit     VARCHAR(50)   COMMENT '来源单位',
+    job_id          VARCHAR(40)   COMMENT '命中的标准作业条目ID',
+    job_name        VARCHAR(500)  COMMENT '命中的标准作业条目名称',
+    job_unit        VARCHAR(50)   COMMENT '作业条目的设备/项目单位',
+    labor_quota     DECIMAL(18,6) COMMENT '作业侧人工消耗量基准',
+    material_quota  DECIMAL(18,6) COMMENT '作业侧材料消耗量基准',
+    machine_quota   DECIMAL(18,6) COMMENT '作业侧机械消耗量基准',
+    total_quota     DECIMAL(18,6) COMMENT '作业侧合计消耗量基准',
+    match_status    VARCHAR(20)   NOT NULL COMMENT '匹配状态（字典 SW_MATCH_STATUS：MATCHED-已匹配 / UNMATCHED-未匹配）',
+    candidate_count INT           DEFAULT 0 COMMENT '候选条数（>1 表示存在多条候选）',
+    candidate_ids   VARCHAR(1000) COMMENT '候选作业条目ID列表（逗号分隔，供查看候选）',
+    matched_keyword VARCHAR(200)  COMMENT '命中的关键字（PROPOSAL 时）',
+    unmatch_reason  VARCHAR(300)  COMMENT '未匹配原因',
+    data_issue      VARCHAR(300)  COMMENT '数据标注：工作量缺失 / 合计与分项不一致 等',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_source (source_type, source_id),
+    INDEX idx_match_status (match_status),
+    INDEX idx_job_id (job_id)
+) COMMENT='作业匹配结果';

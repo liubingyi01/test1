@@ -5,11 +5,13 @@ import el from './el'
 import system from './system'
 import submission from './submission'
 import extract from './extract'
+import matchjob from './matchjob'
 const asyncRoutes = [ 
    ...system,
    ...el,
    ...submission,
-   ...extract
+   ...extract,
+   ...matchjob
 ]
  
 export default asyncRoutes

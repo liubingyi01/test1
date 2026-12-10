@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwStdJobRef">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按条目编码升序，保证核对时顺序稳定（设计 03 §5.2.7 未指定默认排序，取稳定键） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.job_code ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表（设计 03 §4.2 逐列，字段名与实体属性一一对应） -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.job_code        AS jobCode,
+            t.job_name        AS jobName,
+            t.quota_code      AS quotaCode,
+            t.voltage_level   AS voltageLevel,
+            t.device_type     AS deviceType,
+            t.job_unit        AS jobUnit,
+            t.labor_quota     AS laborQuota,
+            t.material_quota  AS materialQuota,
+            t.machine_quota   AS machineQuota,
+            t.total_quota     AS totalQuota,
+            t.source_lib      AS sourceLib,
+            t.sync_time       AS syncTime,
+            t.creator         AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time     AS createTime,
+            t.update_time     AS updateTime
+        FROM t_sw_std_job_ref t
+
+        ]]>
+    </sql>
+
+    <!--
+        标准作业条目查询条件（设计 03 §5.2.7）：
+        jobCode 精确（uk_job_code 唯一键走索引）、jobName 模糊、quotaCode 精确、
+        voltageLevel / deviceType 精确（BR-002 取舍维度筛选）。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="jobCode != null and jobCode != ''">
+                and t.job_code = #{jobCode}
+            </if>
+            <if test="jobName != null and jobName != ''">
+                and t.job_name like concat('%', #{jobName}, '%')
+            </if>
+            <if test="quotaCode != null and quotaCode != ''">
+                and t.quota_code = #{quotaCode}
+            </if>
+            <if test="voltageLevel != null and voltageLevel != ''">
+                and t.voltage_level = #{voltageLevel}
+            </if>
+            <if test="deviceType != null and deviceType != ''">
+                and t.device_type = #{deviceType}
+            </if>
+            <if test="sourceLib != null and sourceLib != ''">
+                and t.source_lib = #{sourceLib}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 全量加载：供 sw:stdjob:all 缓存装载（设计 03 §3.3 缓存键 / §7.2 loadAll） -->
+    <select id="selectAll" resultType="swStdJobRef">
+        <include refid="SELECT_CONTENT"/>
+        ORDER BY t.job_code ASC, t.id ASC
+    </select>
+
+    <!--
+        按定额编码集合批量查询（BR-001 精确匹配的取数入口，设计 03 §3.3 性能①）：
+        把本工程所有 quota_code 去重后一次 IN 查询，避免 N+1。
+        入参为空集合时由 DAO 层拦下，本语句不处理空集合。
+    -->
+    <select id="selectByQuotaCodes" resultType="swStdJobRef" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.quota_code in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        ORDER BY t.quota_code ASC, t.job_code ASC
+    </select>
+
+    <!-- 按作业条目 ID 集合查询：供候选装配与关键字命中后的条目补全 -->
+    <select id="selectByIds" resultType="swStdJobRef" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        ORDER BY t.job_code ASC, t.id ASC
+    </select>
+
+    <!-- 按主键查询单条标准作业条目 -->
+    <select id="selectByPrimaryKey" resultType="swStdJobRef" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 条件查询标准作业条目列表 -->
+    <select id="selectByExample" resultType="swStdJobRef" parameterType="swStdJobRef">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swStdJobRef">
+        select count(*) from t_sw_std_job_ref t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（设计 03 §5.2.7 标准作业条目查询） -->
+    <select id="selectByPage" resultType="swStdJobRef" parameterType="swStdJobRef">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 新增标准作业条目：仅三库同步使用，本模块业务链路不调用 -->
+    <insert id="insert" parameterType="swStdJobRef">
+        INSERT INTO t_sw_std_job_ref
+            (id, job_code, job_name, quota_code, voltage_level, device_type, job_unit,
+             labor_quota, material_quota, machine_quota, total_quota,
+             source_lib, sync_time, creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{jobCode}, #{jobName},
+             #{quotaCode,jdbcType=VARCHAR}, #{voltageLevel,jdbcType=VARCHAR},
+             #{deviceType,jdbcType=VARCHAR}, #{jobUnit,jdbcType=VARCHAR},
+             #{laborQuota,jdbcType=DECIMAL}, #{materialQuota,jdbcType=DECIMAL},
+             #{machineQuota,jdbcType=DECIMAL}, #{totalQuota,jdbcType=DECIMAL},
+             #{sourceLib,jdbcType=VARCHAR}, #{syncTime,jdbcType=TIMESTAMP},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入标准作业条目：三库同步的批量落库入口 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_std_job_ref
+            (id, job_code, job_name, quota_code, voltage_level, device_type, job_unit,
+             labor_quota, material_quota, machine_quota, total_quota,
+             source_lib, sync_time, creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.jobCode}, #{item.jobName},
+             #{item.quotaCode,jdbcType=VARCHAR}, #{item.voltageLevel,jdbcType=VARCHAR},
+             #{item.deviceType,jdbcType=VARCHAR}, #{item.jobUnit,jdbcType=VARCHAR},
+             #{item.laborQuota,jdbcType=DECIMAL}, #{item.materialQuota,jdbcType=DECIMAL},
+             #{item.machineQuota,jdbcType=DECIMAL}, #{item.totalQuota,jdbcType=DECIMAL},
+             #{item.sourceLib,jdbcType=VARCHAR}, #{item.syncTime,jdbcType=TIMESTAMP},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除（仅主键条件，属完整条件删除） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_std_job_ref where id = #{value}
+    </delete>
+
+    <!-- 按条件删除：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swStdJobRef">
+        delete t from t_sw_std_job_ref t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swStdJobRef">
+        update t_sw_std_job_ref
+        <set>
+            <if test="jobCode != null">job_code = #{jobCode,jdbcType=VARCHAR},</if>
+            <if test="jobName != null">job_name = #{jobName,jdbcType=VARCHAR},</if>
+            <if test="quotaCode != null">quota_code = #{quotaCode,jdbcType=VARCHAR},</if>
+            <if test="voltageLevel != null">voltage_level = #{voltageLevel,jdbcType=VARCHAR},</if>
+            <if test="deviceType != null">device_type = #{deviceType,jdbcType=VARCHAR},</if>
+            <if test="jobUnit != null">job_unit = #{jobUnit,jdbcType=VARCHAR},</if>
+            <if test="laborQuota != null">labor_quota = #{laborQuota,jdbcType=DECIMAL},</if>
+            <if test="materialQuota != null">material_quota = #{materialQuota,jdbcType=DECIMAL},</if>
+            <if test="machineQuota != null">machine_quota = #{machineQuota,jdbcType=DECIMAL},</if>
+            <if test="totalQuota != null">total_quota = #{totalQuota,jdbcType=DECIMAL},</if>
+            <if test="sourceLib != null">source_lib = #{sourceLib,jdbcType=VARCHAR},</if>
+            <if test="syncTime != null">sync_time = #{syncTime,jdbcType=TIMESTAMP},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>
