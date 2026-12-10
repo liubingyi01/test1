@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwQuotaItem">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按原表行号升序，保证与源表顺序一致（设计 §5.2.2） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.row_no ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id                AS id,
+            t.project_id        AS projectId,
+            t.source_table      AS sourceTable,
+            t.quota_code        AS quotaCode,
+            t.item_name         AS itemName,
+            t.unit              AS unit,
+            t.quantity          AS quantity,
+            t.repair_fee        AS repairFee,
+            t.labor_fee         AS laborFee,
+            t.material_fee      AS materialFee,
+            t.machine_fee       AS machineFee,
+            t.total_fee         AS totalFee,
+            t.repair_unit_price AS repairUnitPrice,
+            t.row_no            AS rowNo,
+            t.data_issue        AS dataIssue,
+            t.creator           AS creator,
+            t.creator_user_id   AS creatorUserId,
+            t.create_time       AS createTime,
+            t.update_time       AS updateTime
+        FROM t_sw_quota_item t
+
+        ]]>
+    </sql>
+
+    <!--
+        定额条目列表查询条件（设计 §5.2.2）：
+        projectId 等值、sourceTable 等值、quotaCode 等值（精确匹配）、itemName 模糊；
+        rowNo 可选，供「未取到清单」弹窗中按行号定位。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="sourceTable != null and sourceTable != ''">
+                and t.source_table = #{sourceTable}
+            </if>
+            <if test="quotaCode != null and quotaCode != ''">
+                and t.quota_code = #{quotaCode}
+            </if>
+            <if test="itemName != null and itemName != ''">
+                and t.item_name like concat('%', #{itemName}, '%')
+            </if>
+            <if test="rowNo != null">
+                and t.row_no = #{rowNo}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条定额条目 -->
+    <select id="selectByPrimaryKey" resultType="swQuotaItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询定额条目 -->
+    <select id="selectByPrimaryKeys" resultType="swQuotaItem" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!--
+        未取到定额编码的行清单（设计 §5.2.4）：
+        条件固定为 quota_code IS NULL，与 countUnmatchedCode 口径一致。
+        这些行的 data_issue 承载「汇总行」/「无定额编码」两种原因（BR-004）。
+    -->
+    <select id="selectUnmatchedCode" resultType="swQuotaItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value} and t.quota_code IS NULL
+        ORDER BY t.row_no ASC, t.id ASC
+    </select>
+
+    <!-- 按工程统计定额条目总数（含未取到编码的被排除行） -->
+    <select id="countByProjectId" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_quota_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 按工程统计未取到定额编码的行数（用于 50% 阈值警示，设计 §5.2.7） -->
+    <select id="countUnmatchedCode" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_quota_item t
+        where t.project_id = #{value} and t.quota_code IS NULL
+    </select>
+
+    <!-- 按工程统计有定额编码的正常条目数 -->
+    <select id="countMatchedCode" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_quota_item t
+        where t.project_id = #{value} and t.quota_code IS NOT NULL
+    </select>
+
+    <!-- 新增定额条目 -->
+    <insert id="insert" parameterType="swQuotaItem">
+        INSERT INTO t_sw_quota_item
+            (id, project_id, source_table, quota_code, item_name, unit, quantity,
+             repair_fee, labor_fee, material_fee, machine_fee, total_fee, repair_unit_price,
+             row_no, data_issue, creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{sourceTable},
+             #{quotaCode,jdbcType=VARCHAR}, #{itemName,jdbcType=VARCHAR}, #{unit,jdbcType=VARCHAR},
+             #{quantity,jdbcType=DECIMAL},
+             #{repairFee,jdbcType=DECIMAL}, #{laborFee,jdbcType=DECIMAL},
+             #{materialFee,jdbcType=DECIMAL}, #{machineFee,jdbcType=DECIMAL},
+             #{totalFee,jdbcType=DECIMAL}, #{repairUnitPrice,jdbcType=DECIMAL},
+             #{rowNo,jdbcType=INTEGER}, #{dataIssue,jdbcType=VARCHAR},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入定额条目（每 500 行一批，设计 §3.3 性能要求②） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_quota_item
+            (id, project_id, source_table, quota_code, item_name, unit, quantity,
+             repair_fee, labor_fee, material_fee, machine_fee, total_fee, repair_unit_price,
+             row_no, data_issue, creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.sourceTable},
+             #{item.quotaCode,jdbcType=VARCHAR}, #{item.itemName,jdbcType=VARCHAR},
+             #{item.unit,jdbcType=VARCHAR}, #{item.quantity,jdbcType=DECIMAL},
+             #{item.repairFee,jdbcType=DECIMAL}, #{item.laborFee,jdbcType=DECIMAL},
+             #{item.materialFee,jdbcType=DECIMAL}, #{item.machineFee,jdbcType=DECIMAL},
+             #{item.totalFee,jdbcType=DECIMAL}, #{item.repairUnitPrice,jdbcType=DECIMAL},
+             #{item.rowNo,jdbcType=INTEGER}, #{item.dataIssue,jdbcType=VARCHAR},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除定额条目（仅主键条件，属完整条件删除） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_quota_item where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除定额条目 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_quota_item where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部定额条目（设计 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_quota_item where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除定额条目：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swQuotaItem">
+        delete t from t_sw_quota_item t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：提取结果首版不提供人工修正，保留语句以符合模板惯例 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swQuotaItem">
+        update t_sw_quota_item
+        <set>
+            <if test="projectId != null">project_id = #{projectId},</if>
+            <if test="sourceTable != null">source_table = #{sourceTable},</if>
+            <if test="quotaCode != null">quota_code = #{quotaCode,jdbcType=VARCHAR},</if>
+            <if test="itemName != null">item_name = #{itemName,jdbcType=VARCHAR},</if>
+            <if test="unit != null">unit = #{unit,jdbcType=VARCHAR},</if>
+            <if test="quantity != null">quantity = #{quantity,jdbcType=DECIMAL},</if>
+            <if test="repairFee != null">repair_fee = #{repairFee,jdbcType=DECIMAL},</if>
+            <if test="laborFee != null">labor_fee = #{laborFee,jdbcType=DECIMAL},</if>
+            <if test="materialFee != null">material_fee = #{materialFee,jdbcType=DECIMAL},</if>
+            <if test="machineFee != null">machine_fee = #{machineFee,jdbcType=DECIMAL},</if>
+            <if test="totalFee != null">total_fee = #{totalFee,jdbcType=DECIMAL},</if>
+            <if test="repairUnitPrice != null">repair_unit_price = #{repairUnitPrice,jdbcType=DECIMAL},</if>
+            <if test="rowNo != null">row_no = #{rowNo,jdbcType=INTEGER},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询定额条目列表 -->
+    <select id="selectByExample" resultType="swQuotaItem" parameterType="swQuotaItem">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swQuotaItem">
+        select count(*) from t_sw_quota_item t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swQuotaItem" parameterType="swQuotaItem">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量按主键选择性更新定额条目 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_quota_item
+            <set>
+                <if test="item.quotaCode != null">quota_code = #{item.quotaCode,jdbcType=VARCHAR},</if>
+                <if test="item.itemName != null">item_name = #{item.itemName,jdbcType=VARCHAR},</if>
+                <if test="item.unit != null">unit = #{item.unit,jdbcType=VARCHAR},</if>
+                <if test="item.quantity != null">quantity = #{item.quantity,jdbcType=DECIMAL},</if>
+                <if test="item.repairFee != null">repair_fee = #{item.repairFee,jdbcType=DECIMAL},</if>
+                <if test="item.laborFee != null">labor_fee = #{item.laborFee,jdbcType=DECIMAL},</if>
+                <if test="item.materialFee != null">material_fee = #{item.materialFee,jdbcType=DECIMAL},</if>
+                <if test="item.machineFee != null">machine_fee = #{item.machineFee,jdbcType=DECIMAL},</if>
+                <if test="item.totalFee != null">total_fee = #{item.totalFee,jdbcType=DECIMAL},</if>
+                <if test="item.repairUnitPrice != null">repair_unit_price = #{item.repairUnitPrice,jdbcType=DECIMAL},</if>
+                <if test="item.rowNo != null">row_no = #{item.rowNo,jdbcType=INTEGER},</if>
+                <if test="item.dataIssue != null">data_issue = #{item.dataIssue,jdbcType=VARCHAR},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

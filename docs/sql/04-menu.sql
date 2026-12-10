@@ -8,6 +8,7 @@
 
 -- ===== 变更记录 =====
 -- v1 | 2026-12-10 | LARI-13 | 新增 3 条 t_base_menu：sw_root（根）+ sw_import + sw_project（Slice S1）
+-- v2 | 2026-12-10 | LARI-14 | 新增 1 条 t_base_menu：sw_extract（Slice S2）
 -- ===================
 
 -- 幂等清理：先删本切片负责的 3 条菜单（按 MENU_CODE，含唯一索引保护）
@@ -32,4 +33,26 @@ VALUES
     ('sw00000000000000000000000000import', 'sw_import', '送审资料导入', '/submission/import', 901, '1', 0, 'el-icon-upload2',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root'),
     ('sw00000000000000000000000000project', 'sw_project', '工程列表', '/submission/project', 902, '1', 0, 'el-icon-document',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');
+
+-- =====================================================================
+-- LARI-14（Slice S2 工程造价信息提取）：造价信息提取菜单
+-- 设计依据：docs/design/LARI-5/02-工程造价信息提取-设计.md §6.4
+-- 父菜单 /submission（MENU_CODE=sw_root）由 Slice S1 创建，本段按 parentPath
+-- 引用其既有 MENU_ID，不重复新建父菜单。
+-- 写法幂等：按 MENU_CODE 先删后插
+-- =====================================================================
+
+-- 幂等清理：仅删本切片负责的 1 条菜单
+DELETE FROM t_base_role_menu WHERE MENU_ID IN (
+    SELECT MENU_ID FROM t_base_menu WHERE MENU_CODE = 'sw_extract'
+);
+DELETE FROM t_base_menu WHERE MENU_CODE = 'sw_extract';
+
+-- 3) 二级菜单：造价信息提取（PARENT_ID 指向 sw_root 的 MENU_ID）
+INSERT INTO `t_base_menu`
+    (`MENU_ID`, `MENU_CODE`, `MENU_NAME`, `URL`, `MENU_ORDER`, `STATUS`, `MENU_TYPE`, `MENU_ICON`,
+     `CREATE_TIME`, `DISPLAY_FLAG`, `HIERARCHY`, `UPDATE_TIME`, `ORG`, `RESOURCE_TYPE`, `CREATOR_ID`, `PARENT_ID`)
+VALUES
+    ('sw00000000000000000000000000extrt', 'sw_extract', '造价信息提取', '/extract/result/:projectId', 903, '1', 0, 'el-icon-s-order',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');

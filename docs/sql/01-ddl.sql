@@ -5,6 +5,7 @@
 
 -- ===== 变更记录 =====
 -- v1 | 2026-12-10 | LARI-13 | 新增 t_sw_import_batch / t_sw_project / t_sw_project_file 三表（Slice S1）
+-- v2 | 2026-12-10 | LARI-14 | 新增 t_sw_quota_item / t_sw_proposal_item 两表（Slice S2）
 -- ===================
 
 -- ============================================================
@@ -86,3 +87,58 @@ CREATE TABLE t_sw_project_file (
     INDEX idx_file_type (file_type),
     INDEX idx_is_excluded (is_excluded)
 ) COMMENT='送审文件';
+
+-- ============================================================
+-- 定额条目表（UC-001 产出，设计 02 §4.1）
+--
+-- 「未取到定额编码」行按设计 §5.2.4 也落本表（quota_code 为 NULL +
+-- data_issue 标注原因），故 quota_code 可空、且不建唯一键（BR-003 要求同编码多行并存）。
+-- ============================================================
+CREATE TABLE t_sw_quota_item (
+    id                VARCHAR(40)   NOT NULL COMMENT '主键',
+    project_id        VARCHAR(40)   NOT NULL COMMENT '所属工程ID（t_sw_project.id）',
+    source_table      VARCHAR(20)   NOT NULL COMMENT '来源表（字典 SW_QUOTA_SOURCE：TABLE_3A-表三甲 / TABLE_3B-表三乙）',
+    quota_code        VARCHAR(100)  COMMENT '定额编码（编制依据）',
+    item_name         VARCHAR(500)  COMMENT '项目名称',
+    unit              VARCHAR(50)   COMMENT '单位',
+    quantity          DECIMAL(18,6) COMMENT '数量',
+    repair_fee        DECIMAL(18,2) COMMENT '合价-检修费-费用金额',
+    labor_fee         DECIMAL(18,2) COMMENT '人工（合价分项）',
+    material_fee      DECIMAL(18,2) COMMENT '材料（合价分项）',
+    machine_fee       DECIMAL(18,2) COMMENT '机械（合价分项）',
+    total_fee         DECIMAL(18,2) COMMENT '合计（合价分项）',
+    repair_unit_price DECIMAL(18,2) COMMENT '修缮单价（仅表三乙，参考展示，不参与成本合计）',
+    row_no            INT           COMMENT '原表行号（可追溯）',
+    data_issue        VARCHAR(200)  COMMENT '数据异常标注：数值格式异常 / 汇总行 / 无定额编码 等',
+    creator           VARCHAR(50)   COMMENT '创建人',
+    creator_user_id   VARCHAR(40)   COMMENT '创建人ID',
+    create_time       DATETIME      COMMENT '创建时间',
+    update_time       DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_quota_code (quota_code),
+    INDEX idx_source_table (source_table)
+) COMMENT='工程造价定额条目';
+
+-- ============================================================
+-- 项目建议书工作量条目表（UC-002 产出，设计 02 §4.1）
+-- ============================================================
+CREATE TABLE t_sw_proposal_item (
+    id              VARCHAR(40)   NOT NULL COMMENT '主键',
+    project_id      VARCHAR(40)   NOT NULL COMMENT '所属工程ID',
+    source_file_id  VARCHAR(40)   COMMENT '来源文件ID（t_sw_project_file.id）',
+    work_item       VARCHAR(500)  COMMENT '工作事项（命中的标准作业库关键字对应事项）',
+    keyword         VARCHAR(200)  COMMENT '命中的关键字',
+    work_qty        DECIMAL(18,6) COMMENT '工作量数值',
+    work_unit       VARCHAR(50)   COMMENT '单位',
+    source_text     VARCHAR(1000) COMMENT '来源原文片段',
+    data_issue      VARCHAR(200)  COMMENT '数据异常标注：工作量缺失等',
+    row_no          INT           COMMENT '原文序号（同一事项多次出现时区分）',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_source_file_id (source_file_id)
+) COMMENT='技术实施方案工作量条目';

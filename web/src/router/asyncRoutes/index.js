@@ -4,10 +4,12 @@
 import el from './el'
 import system from './system'
 import submission from './submission'
+import extract from './extract'
 const asyncRoutes = [ 
    ...system,
    ...el,
-   ...submission
+   ...submission,
+   ...extract
 ]
  
 export default asyncRoutes

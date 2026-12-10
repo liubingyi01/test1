@@ -6,6 +6,7 @@
 
 -- ===== 变更记录 =====
 -- v1 | 2026-12-10 | LARI-13 | 新增 SW_IMPORT_TYPE / SW_BATCH_STATUS / SW_COST_FILE_TYPE / SW_PROJECT_STATUS / SW_FILE_TYPE 五个字典（Slice S1）
+-- v2 | 2026-12-10 | LARI-14 | 新增 SW_QUOTA_SOURCE 一个字典（Slice S2）
 -- ===================
 
 -- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
@@ -59,3 +60,22 @@ INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, prio
  ('sw00000000000000000000000000ftx4', 'sw0000000000000000000000000000ftp', 'PROPOSAL',    '项目建议书',     'SW_FILE_TYPE', 4, NULL, NULL),
  ('sw00000000000000000000000000ftx5', 'sw0000000000000000000000000000ftp', 'FEASIBILITY', '可行性研究报告', 'SW_FILE_TYPE', 5, NULL, NULL),
  ('sw00000000000000000000000000ftx6', 'sw0000000000000000000000000000ftp', 'OTHER',       '其他/未识别',    'SW_FILE_TYPE', 6, NULL, NULL);
+
+-- ============================================================
+-- LARI-14（Slice S2 工程造价信息提取）：定额来源表字典
+--
+-- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
+-- 说明：本切片只新增 SW_QUOTA_SOURCE 一个字典；SW_FILE_TYPE / SW_PROJECT_STATUS /
+--       SW_COST_FILE_TYPE 复用 Slice S1 已定义内容，不在此重复 INSERT。
+-- ============================================================
+DELETE FROM t_dict_code WHERE dict_id IN (
+    SELECT dict_id FROM t_dict_info WHERE dict_eng = 'SW_QUOTA_SOURCE'
+);
+DELETE FROM t_dict_info WHERE dict_eng = 'SW_QUOTA_SOURCE';
+
+-- 6) 定额来源表
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000qsc', 'SW_QUOTA_SOURCE', '定额来源表', '1', '工程造价信息提取：定额行来源表');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000qsc1', 'sw0000000000000000000000000000qsc', 'TABLE_3A', '设备检修单位工程估算表（表三甲）', 'SW_QUOTA_SOURCE', 1, NULL, NULL),
+ ('sw00000000000000000000000000qsc2', 'sw0000000000000000000000000000qsc', 'TABLE_3B', '建筑修缮单位工程估算表（表三乙）', 'SW_QUOTA_SOURCE', 2, NULL, NULL);
