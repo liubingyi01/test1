@@ -144,6 +144,47 @@ public class SwJobMatchController extends ExtendController<SwJobMatch> {
     }
 
     /**
+     * 匹配结果初始化（下拉选项，设计 §5.2.3 接口 3 / §6.3 数据源绑定，覆盖框架 {@code ExtendController#index}）。
+     *
+     * <p><b>作用</b>：返回 {@code BwResult<Map<String,Object>>}，其 {@code dicItems} 含
+     * {@code sourceType}（字典 {@code SW_MATCH_SOURCE}）与 {@code matchStatus}
+     * （字典 {@code SW_MATCH_STATUS}）两组选项，供前端两个页签共用的查询区注入
+     * {@code selectUpdate}。字典构造在 {@link SwJobMatchAppService#getDics}，
+     * 本方法只做路径映射，<b>不重写</b>字典逻辑。</p>
+     *
+     * <p><b>🔴 为什么必须覆盖（DP-03-API-3 缺陷根因）</b>：本类覆盖了 {@code load} 并显式
+     * 映射到 {@code /match/load.do}，使该接口落在三段路径 {@code /matchjob/match/load.do}；
+     * 但框架 {@code ExtendController#index} 的注解值是裸 {@code index}（无 {@code /match/} 段），
+     * 若不覆盖，{@code index} 会注册成<b>两段</b> {@code /matchjob/index}，与前端
+     * {@code api/matchjob.js} 调用的三段 {@code /matchjob/match/index.do} <b>段数不同</b>。</p>
+     *
+     * <p>Spring 的 {@code useSuffixPatternMatch} 只能把 {@code .do} 这类后缀裁掉
+     * （例如 S1 的 {@code /submission/project/index} 可响应 {@code /submission/project/index.do}），
+     * <b>无法跨路径段补全</b>，故该错位必然 404，并连带使 DP-03-BIND-1/2/3 三个数据源绑定
+     * 全部失效（两个页面的匹配状态、来源类型下拉均为空）。</p>
+     *
+     * <p><b>为什么不在前端把 URL 改成 {@code /matchjob/index.do}</b>：设计 §5.1 接口 3 与
+     * §6.3 逐次明写 {@code /matchjob/match/index.do}，改前端 URL 会让实现偏离设计契约，
+     * 而覆盖方法只需三行且与 S1/S2「类级前缀 + load 覆盖」的既有写法同构。
+     * 本覆盖使 {@code load} 与 {@code index} 重新回到同一 {@code /match/} 段下，语义自洽。</p>
+     *
+     * <p><b>入参/出参</b>：沿用 {@code @RequestBody SwJobMatch}（可为 {@code null}），
+     * 直接委托 {@code super.index(request)}，行为与框架原实现完全一致。</p>
+     *
+     * @param request 当前模型（用于构建下拉上下文），可为 {@code null}
+     * @return {@code BwResult<Map<String,Object>>}，{@code dicItems} 含两组字典选项
+     */
+    @Override
+    @PostMapping("/match/index.do")
+    @OperateLog(type = "query", code = "swJobMatchIndex", name = "作业匹配结果初始化",
+            desc = "获取匹配结果查询区的匹配状态与来源类型下拉选项", riskLevel = RiskLevel.LOW,
+            eventType = EventType.SERVICE)
+    public BwResult index(@RequestBody SwJobMatch request) {
+        // 委托框架实现：buildIndexMain → getDics 已由 SwJobMatchAppService 实现，此处只补路径
+        return super.index(request);
+    }
+
+    /**
      * 未匹配条目清单（设计 §5.2.4 接口 4 / UC-003）。
      *
      * <p><b>作用</b>：返回该工程 {@code match_status='UNMATCHED'} 的条目的原因清单，
