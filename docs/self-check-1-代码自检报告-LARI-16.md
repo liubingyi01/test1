@@ -5,7 +5,7 @@
 > 不带 `[GATE:REVIEW]`。
 >
 > 被检产物：LARI-16 全部交付物（SQL / 后端 / 前端 / 单测）
-> 基线：`origin/feat/LARI-4-standard-job-compare` @ `e031198`
+> 基线：`origin/feat/LARI-4-standard-job-compare` @ `45da49d`（已 rebase，含 S3 / LARI-19）
 > 设计依据：`docs/design/LARI-5/04-装置性材料匹配-设计.md`（v1，G2 已放行）
 > 需求依据：`docs/requirements/LARI-5/04-装置性材料匹配.md`（v2）
 
@@ -46,11 +46,11 @@
 ## 二、工程无回归证据
 
 ```
-mvn test  →  Tests run: 178, Failures: 0, Errors: 0, Skipped: 0
+mvn test  →  Tests run: 265, Failures: 0, Errors: 0, Skipped: 0
              BUILD SUCCESS
 ```
 
-- 存量测试：**121 例全部通过**（S1 55 + S2 66…按实际模块统计），无回归。
+- 存量测试：**208 例全部通过**（S1 55 + S2 66 + S3 78 + LARI-19 接线 5 + 其它），无回归。
 - 新增测试：**57 例全部通过**。
 - `mvn compile` / `mvn test-compile` 均通过。
 
@@ -177,7 +177,7 @@ mvn test  →  Tests run: 178, Failures: 0, Errors: 0, Skipped: 0
 ## 十、结论
 
 - 交付物齐全，完成判据中「`mvn -q compile` 通过」「两表列与索引与 §4.1/§4.5 一致」两项**已达成**。
-- 单元测试 **178 例全绿**（存量 121 + 新增 57），无回归。
+- 单元测试 **265 例全绿**（存量 208 + 新增 57），无回归。
 - `curl` 七接口与页面渲染验证**未执行**：本环境无数据库、无容器、无 `web/node_modules`，
   无法启动应用。属接口测试阶段（LARI-12）范畴，已在此登记为「待验」，不构成扣住交付的理由。
 - 4 项偏差均已登记并给出建议，其中 2 项（🔴 ★）需 PM 裁决。
