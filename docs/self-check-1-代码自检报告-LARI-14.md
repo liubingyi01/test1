@@ -70,8 +70,8 @@
 | # | 确认项 | 结论 | 判定依据 |
 |---|---|---|---|
 | 1 | 提交成功 | ✅ | `git log -1 --format=%H` 见交付回执 |
-| 2 | 已推送工作分支 | ✅ | 已 push 到 `origin/feat/LARI-4-standard-job-compare`；推送 ≠ 合并授权 |
-| 3 | 交付回执已发 | ✅ | 本单评论给出分支、commit HEAD、diff 链接，并 @项目经理 交接 |
+| 2 | 已推送工作分支 | ❌ | **未推送**：本轮执行环境到 GitHub 的上传通道被阻断（`ls-remote` 正常、`push` 上传阶段连接重置，多轮重试 + HTTP/1.1 + 调大 postBuffer 均失败）。3 个提交已在本地 `6d05eb3`，需在具备网络的环节执行 `git push origin feat/LARI-4-standard-job-compare` |
+| 3 | 交付回执已发 | ✅ | 本单评论给出分支、本地 commit HEAD、未推送说明与后续动作，并 @项目经理 交接 |
 
 ## 五、一致性校验明细（步骤 4）
 
