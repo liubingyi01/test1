@@ -9,6 +9,7 @@ import com.bw.log.constant.EventType;
 import com.bw.log.constant.RiskLevel;
 import com.bw.test.extract.txn.SwExtractAppService;
 import com.bw.test.extract.txn.SwProposalAppService;
+import com.bw.test.submission.support.SortParamSanitizer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,6 +44,10 @@ public class SwProposalController extends ExtendController<SwProposalItem> {
     @Autowired
     private SwExtractAppService swExtractAppService;
 
+    /** 排序参数净化器，补齐被覆盖掉的框架 {@code checkOrderBySelf} 白名单校验。 */
+    @Autowired
+    private SortParamSanitizer sortParamSanitizer;
+
     /**
      * 返回框架通用接口所需的应用服务。
      *
@@ -72,7 +77,15 @@ public class SwProposalController extends ExtendController<SwProposalItem> {
      * 由 {@code SwExtractAppService#loadProposalItems} 统一夹逼；请求体为 {@code null}
      * 时按无条件分页返回。</p>
      *
-     * @param request 查询条件 + 分页参数，可为 {@code null}
+     * <p><b>🔴 排序参数边界（覆盖框架方法必须显式补齐的契约）</b>：Mapper 的排序段是
+     * {@code ORDER BY ${sortName} ${sortOrder}}，{@code ${}} 为原样拼接。框架原本在
+     * {@code load()} 取数前经 {@code checkOrderBySelf} 做白名单校验，覆盖后该链路不再执行，
+     * 故此处<b>必须</b>先经 {@link SortParamSanitizer#sanitize} 净化：
+     * {@code sortOrder} 仅允许 {@code asc} / {@code desc}；{@code sortName} 必须命中
+     * {@link SwProposalItem} 的字段名（含父类），命中后转成 {@code t.UPPER_SNAKE}，
+     * 不命中即拒绝。非法排序参数一律返回失败态，<b>绝不透传到 Mapper</b>。</p>
+     *
+     * @param request 查询条件 + 分页参数 + 排序参数，可为 {@code null}
      * @return {@code BwResult<PageResp<ProposalItemVO>>}，失败时返回失败态
      */
     @Override
@@ -82,6 +95,8 @@ public class SwProposalController extends ExtendController<SwProposalItem> {
             eventType = EventType.SERVICE)
     public BwResult load(@RequestBody SwProposalItem request) {
         try {
+            // 先净化排序参数，再取数：补齐被覆盖掉的框架白名单校验，堵住 ORDER BY 注入面
+            sortParamSanitizer.sanitize(request, SwProposalItem.class);
             return BwResult.success(swExtractAppService.loadProposalItems(request));
         } catch (RuntimeException e) {
             // 查询失败不下抛，转统一失败态，避免前端拿到 500
