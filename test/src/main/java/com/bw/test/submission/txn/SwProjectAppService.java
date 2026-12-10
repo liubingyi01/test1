@@ -128,6 +128,44 @@ public class SwProjectAppService extends BaseAppServiceImpl<SwProject> {
     }
 
     /**
+     * 覆盖基类单条删除，把框架 {@code ExtendController.delete} 的调用接到级联删除上。
+     *
+     * <p><b>为什么必须覆盖</b>：{@code ExtendController#delete} 只会调
+     * {@code getBaseAppService().delete(id)}。若不覆盖，走接口删除时只删
+     * {@code t_sw_project} 主表行，{@code t_sw_project_file} 会留下孤儿文件行
+     * ——DDL 未建外键，数据库不会兜底清理。</p>
+     *
+     * <p><b>幂等</b>：委托给 {@link #deleteProject(String)}，空 ID 直接返回；
+     * 重复删除同一 ID 不产生副作用（第二次删除影响 0 行）。</p>
+     *
+     * @param id 工程 ID，可为 {@code null} / 空
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(String id) {
+        deleteProject(id);
+    }
+
+    /**
+     * 覆盖基类批量删除，逐条走级联删除，保证批量删除同样不产生孤儿文件行。
+     *
+     * <p><b>边界</b>：{@code ids} 为 {@code null} 或空时直接返回；单条为空串时
+     * 由 {@link #deleteProject(String)} 跳过，不影响其余条目。</p>
+     *
+     * @param ids 工程 ID 列表，可为 {@code null}
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        for (String id : ids) {
+            deleteProject(id);
+        }
+    }
+
+    /**
      * 重新处理失败的工程（设计 §5.2.8）。
      *
      * <p><b>前置校验</b>：仅 {@code process_status=FAILED} 可重跑，否则抛

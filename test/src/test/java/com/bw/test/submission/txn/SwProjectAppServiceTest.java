@@ -126,6 +126,102 @@ public class SwProjectAppServiceTest {
     }
 
     /**
+     * 覆盖基类 {@code delete(String)} 后，框架 {@code delete.do} 走接口必须级联删文件。
+     *
+     * <p>回归点：{@code ExtendController#delete} 只调 {@code getBaseAppService().delete(id)}，
+     * 若本类不覆盖则只删主表、{@code t_sw_project_file} 留孤儿行（DDL 无外键兜底）。</p>
+     */
+    @Test
+    public void shouldCascadeWhenDeletedViaFrameworkEntry() {
+        when(swProjectFileService.deleteByProjectId(anyString())).thenReturn(1);
+        doNothing().when(swProjectService).delete(anyString());
+
+        // 模拟框架 delete.do 的调用路径
+        appService.delete("p9");
+
+        verify(swProjectFileService, times(1)).deleteByProjectId("p9");
+        verify(swProjectService, times(1)).delete("p9");
+    }
+
+    /**
+     * 覆盖基类 {@code delete(List)} 后，批量删除同样要逐条级联，不留孤儿文件行。
+     */
+    @Test
+    public void shouldCascadeWhenDeletedBatchViaFrameworkEntry() {
+        when(swProjectFileService.deleteByProjectId(anyString())).thenReturn(1);
+        doNothing().when(swProjectService).delete(anyString());
+
+        appService.delete(Arrays.asList("p101", "p102"));
+
+        verify(swProjectFileService, times(1)).deleteByProjectId("p101");
+        verify(swProjectFileService, times(1)).deleteByProjectId("p102");
+        verify(swProjectService, times(1)).delete("p101");
+        verify(swProjectService, times(1)).delete("p102");
+    }
+
+    /**
+     * 批量删除空列表应直接返回，不触碰数据库。
+     */
+    @Test
+    public void shouldIgnoreEmptyIdsOnBatchDelete() {
+        appService.delete(new ArrayList<String>());
+
+        verify(swProjectService, times(0)).delete(anyString());
+        verify(swProjectFileService, times(0)).deleteByProjectId(anyString());
+    }
+
+    /**
+     * 列表投影只应包含 §5.2.4 约定的九项，不得上送内部字段。
+     *
+     * <p>回归点：设计 §5.2.4 契约为 {@code PageResp<ProjectListVO>}；
+     * {@code folderPath} 含服务器目录结构（§6.2 点名的安全项），不得出接口。
+     * 该断言用反射列出 VO 的全部属性名，防止后续有人给 VO 加内部字段。</p>
+     */
+    @Test
+    public void shouldExposeOnlyContractFieldsInListVo() {
+        SwProject row = buildProject("p1", "DONE");
+        row.setBatchId("batch-internal");
+        row.setFolderPath("/secret/server/path");
+        row.setCreator("admin");
+        row.setCreatorUserId("u-1");
+        when(swProjectService.queryCount(any(SwProject.class))).thenReturn(1);
+        when(swProjectService.queryPage(any(SwProject.class)))
+                .thenReturn(new ArrayList<SwProject>(Arrays.asList(row)));
+
+        PageResp<ProjectListVO> page = appService.loadProjects(new SwProject());
+        ProjectListVO vo = page.getItems().get(0);
+
+        java.util.Set<String> props = new java.util.HashSet<String>();
+        for (java.lang.reflect.Method m : ProjectListVO.class.getMethods()) {
+            if (m.getName().startsWith("get") && m.getParameterTypes().length == 0) {
+                props.add(m.getName().substring(3));
+            }
+        }
+
+        // 九项契约字段齐全
+        assertTrue("缺少 id", props.contains("Id"));
+        assertTrue("缺少 projectName", props.contains("ProjectName"));
+        assertTrue("缺少 voltageLevel", props.contains("VoltageLevel"));
+        assertTrue("缺少 costFileType", props.contains("CostFileType"));
+        assertTrue("缺少 fileCount", props.contains("FileCount"));
+        assertTrue("缺少 processStatus", props.contains("ProcessStatus"));
+        assertTrue("缺少 processProgress", props.contains("ProcessProgress"));
+        assertTrue("缺少 batchNo", props.contains("BatchNo"));
+        assertTrue("缺少 createTime", props.contains("CreateTime"));
+
+        // 内部字段不得出现
+        org.junit.Assert.assertFalse("不得上送 folderPath", props.contains("FolderPath"));
+        org.junit.Assert.assertFalse("不得上送 batchId", props.contains("BatchId"));
+        org.junit.Assert.assertFalse("不得上送 creator", props.contains("Creator"));
+        org.junit.Assert.assertFalse("不得上送 creatorUserId", props.contains("CreatorUserId"));
+        org.junit.Assert.assertFalse("不得上送 updateTime", props.contains("UpdateTime"));
+
+        // 投影结果本身也不应带出内部值
+        assertEquals("p1", vo.getId());
+        assertEquals("测试工程p1", vo.getProjectName());
+    }
+
+    /**
      * 删除空 ID 应直接返回，不触碰数据库（删除操作幂等）。
      */
     @Test

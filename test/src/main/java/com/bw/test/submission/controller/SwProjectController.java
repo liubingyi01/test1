@@ -10,6 +10,7 @@ import com.bw.log.constant.RiskLevel;
 import com.bw.test.submission.txn.SwProjectAppService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,15 +21,17 @@ import java.util.List;
  * 送审工程 REST 接口层（设计 §5.1 接口 4~8）。
  *
  * <p><b>作用</b>：复用框架 {@link ExtendController} 的 {@code index / load / delete}
- * 三个通用接口（工程列表初始化、分页查询、删除），并在其上补充
- * {@code voltageOptions}（电压等级选项）与 {@code reprocess}（重新处理）两个自定义接口。</p>
+ * 接口形态（路径、入参、鉴权、日志注解），并按设计 §5.2.4 的逐接口契约把
+ * {@code load} 覆盖为返回视图对象投影；另补充 {@code voltageOptions}（电压等级选项）
+ * 与 {@code reprocess}（重新处理）两个自定义接口。</p>
  *
- * <p><b>复用而非重写</b>：{@code load} 返回 {@code BwResult<PageResp<SwProject>>}；
- * 若要返回 {@code ProjectListVO} 投影，前端可直接按字段名取值，多出的内部字段
- * （如 {@code folderPath}）不参与展示——这是设计 §5.2.4「复用 ExtendController.load」
- * 的直接结果。需要投影时走 {@code SwProjectAppService#loadProjects}。</p>
+ * <p><b>为什么覆盖 {@code load} 而不是改 {@code findPage}</b>：父类
+ * {@code BaseAppServiceImpl#findPage} 的返回类型 {@code ResponseModel<T>} 中 T 为实体
+ * （泛型已固定），在该签名下拿不到 VO；而 {@code ExtendController#load} 是
+ * {@code public} 非 {@code final}，覆盖它既不用改框架、也不用改前端。</p>
  *
- * <p><b>路径约定</b>：类级 {@code /submission/project}，与设计 §5.1 一致。</p>
+ * <p><b>路径约定</b>：类级 {@code /submission/project}，{@code load} 为 {@code POST /load}
+ * （与框架一致，前端 URL 不变）。</p>
  *
  * @author 开发工程师
  */
@@ -48,6 +51,42 @@ public class SwProjectController extends ExtendController<SwProject> {
     @Override
     protected IBaseAppService<SwProject> getBaseAppService() {
         return swProjectAppService;
+    }
+
+    /**
+     * 工程列表分页查询（设计 §5.2.4，覆盖框架 {@code ExtendController#load}）。
+     *
+     * <p><b>作用</b>：把框架直出实体的行为改为返回 §5.2.4 约定的视图对象投影——
+     * 只上送 {@code id / projectName / voltageLevel / costFileType / fileCount /
+     * processStatus / processProgress / batchNo / createTime} 九项，
+     * <b>不再上送</b> {@code batchId / folderPath / creator / creatorUserId /
+     * updateTime}。其中 {@code folderPath} 含服务器目录结构，属设计 §6.2 点名的
+     * 内部路径（安全），不应出接口。</p>
+     *
+     * <p><b>入参契约不变</b>：沿用 {@code @RequestBody SwProject}（复用框架内置方法的
+     * 参数形态，符合框架「复用内置方法可用 Entity」的约定），前端 URL 与入参一字不改；
+     * 筛选条件（{@code projectName} 模糊，其余精确）与分页参数（{@code pageNo} /
+     * {@code pageSize}）语义与覆盖前完全一致。</p>
+     *
+     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageNo} 小于 1 按 1 处理，由
+     * {@code SwProjectAppService#loadProjects} 统一夹逼；请求体为 {@code null} 时按无条件
+     * 分页返回。</p>
+     *
+     * @param request 查询条件 + 分页参数，可为 {@code null}
+     * @return {@code BwResult<PageResp<ProjectListVO>>}，失败时返回失败态
+     */
+    @Override
+    @PostMapping("/load.do")
+    @OperateLog(type = "query", code = "swProjectLoad", name = "工程列表查询",
+            desc = "分页查询送审工程列表", riskLevel = RiskLevel.LOW,
+            eventType = EventType.SERVICE)
+    public BwResult load(@RequestBody SwProject request) {
+        try {
+            return BwResult.success(swProjectAppService.loadProjects(request));
+        } catch (RuntimeException e) {
+            // 查询失败不下抛，转统一失败态，避免前端拿到 500
+            return BwResult.fail(e.getMessage());
+        }
     }
 
     /**
