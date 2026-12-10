@@ -11,8 +11,9 @@
 
 | 重点等级 | 重点内容 | 产物位置 | 状态 | 人工核验动作 |
 |---|---|---|---|---|
-| **🔴 ★特别关注** | **`SwProjectController` 的 `load` / `index` / `delete` 复用框架 `ExtendController`，返回实体字段（含 `folderPath`），未投影为设计 §5.2.4 的 `ProjectListVO`**：设计 §5.2.4 明文写「复用 ExtendController.load」，但 §6.2「明确不进入前端的字段」又要求 `folder_path` 不上送，两处设计自相矛盾 | `test/src/main/java/com/bw/test/submission/controller/SwProjectController.java`、`.../txn/SwProjectAppService.java#loadProjects` | ⚠️ | 确认两处设计要求冲突时以哪一方为准：① 保持框架复用（当前实现，前端不渲染该列即可）；② 改为 `loadProjects` 投影接口（前端需改调 URL）。**投影实现已在 `SwProjectAppService#loadProjects` 就绪，切换成本低** |
-| **关注点** | **`t_sw_project` 索引 6 个，超出 `sql-conventions.md` §3.1 建议值 5**，设计 §14 待确认第 4 项登记「保留 6 个」，G2 放行按默认接受，本实现照做 | `docs/sql/01-ddl.sql`（`t_sw_project`） | ✅ | 知悉即可；如需压到 5 个，建议去 `idx_project_name` |
+| **🔴 ★特别关注** | **`load.do` 已按 PM 复核裁决改为返回 `ProjectListVO` 投影**（覆盖框架 `ExtendController#load`，保留 `/load.do` 路径与 `@RequestBody SwProject` 入参，前端零改动）；不再上送 `batchId` / `folderPath` / `creator` / `creatorUserId` / `updateTime` | `test/src/main/java/com/bw/test/submission/controller/SwProjectController.java:79`、`.../txn/SwProjectAppService.java#loadProjects` | ✅ 已修复 | 复核 `load` 覆盖后的字段集是否恰为 §5.2.4 的九项；单测 `shouldExposeOnlyContractFieldsInListVo` 已锁死 |
+| **🔴 ★特别关注** | **`delete.do` 已接线级联删除**：覆盖 `BaseAppServiceImpl#delete(String)` / `delete(List)` 委托 `deleteProject`，先删 `t_sw_project_file` 再删 `t_sw_project`，修复「框架入口删除只删主表、文件行留孤儿」（DDL 无外键兜底） | `.../txn/SwProjectAppService.java#delete(String)`、`#delete(List)` | ✅ 已修复 | 复核两条覆盖方法是否都在框架入口路径上；单测 `shouldCascadeWhenDeletedViaFrameworkEntry` 已覆盖 |
+| **关注点** | **`t_sw_project` 索引 6 个，超出 `sql-conventions.md` §3.1 建议值 5**，设计 §14 待确认第 4 项登记「保留 6 个」，G2 放行按默认接受，本实现照做（PM 复核确认「照做即可，不算问题」） | `docs/sql/01-ddl.sql`（`t_sw_project`） | ✅ | 知悉即可；如需压到 5 个，建议去 `idx_project_name` |
 | **关注点** | **Surefire 测试引擎配置为绕过框架依赖树中传递引入的 TestNG 5.12.1**：`test/pom.xml` 显式声明 `surefire-junit-platform` + `junit-vintage-engine 5.7.2`，否则 JUnit4 用例在 `mvn test` 下完全不被执行（实测「Tests run: 0」） | `test/pom.xml`（`<build><plugins>` 与 `<dependencies>`） | ✅ | 知悉；该配置只影响测试执行，不改变运行期依赖 |
 | **关注点** | **内容页判据（BR-001 步骤 ②）对 `.xls/.xlsx` 生效，其余格式直接降级为未识别**：设计 §7.2 未界定「读内容页」适用哪些格式，§12.2 第 1 项又明确 BT1 不解析 | `test/src/main/java/com/bw/test/submission/support/FileContentTitleReader.java` | ✅ | 确认该格式范围是否符合预期（见 §六 设计问题 2） |
 
@@ -51,7 +52,7 @@
 | 6 | 边界断言 | ✅ | 空文件数组、扩展名白名单、单文件 ≤200MB、总量 ≤2GB、`remark` >100、`projectName` >200、空 `batchId`、批次不存在、非 `FAILED` 重跑、`pageSize` 夹逼 100、`pageNo` ≤0、`total=0` 除零、zip slip、损坏 zip 均有断言或校验 |
 | 7 | 提交信息含 issue 编号 | ✅ | 提交信息以 `feat(LARI-13):` 开头 |
 | 8 | 无调试残留 | ✅ | 无 `System.out.println`；前端 `console.log` 0 处；无注释掉的调试代码；无账号/密钥/内网地址 |
-| 9 | 测试覆盖 | ✅ | **51 个用例全部通过**（9 个测试类，含 4 个端到端解析用例）；测试目录与 `package` 一致 |
+| 9 | 测试覆盖 | ✅ | **55 个用例全部通过**（9 个测试类，含 4 个端到端解析用例 + 4 个接线回归用例）；测试目录与 `package` 一致 |
 | 10 | 文件清单准确 | ✅ | 11 项变更（3 改 8 增），无遗漏无多余；`docs/sql/` 三文件路径为项目级平铺槽位，无 issue 子目录 |
 | 11 | 回归验证 | ⚠️ 部分 | 设计 §11.1 七项已逐条核对落点；**实际运行期回归（既有 16 条菜单可点、既有 `/sys/att/upload.do` >100MB 上传、既有 37 条路由可打开）未在本环境执行**——本环境无数据库与运行期容器，属环境限制，需在具备环境的环节补验 |
 | 12 | 既有调用方兼容 | ✅ | 既有调用方识别：`/sys/att/upload.do`（受 multipart 上限调整影响，调高属兼容性放宽）、`asyncRoutes/index.js` 既有 `...system`/`...el` 保留仅追加 `...submission`、`application.yml` 仅改两行数值。无破坏性变更 |
@@ -65,18 +66,19 @@
 | 2 | 已推送工作分支 | ✅ `feat/LARI-4-standard-job-compare` |
 | 3 | 交付回执已发 | ✅ 交接评论含分支、commit、diff 链接 |
 
-## 四、与设计的偏差说明（1 项）
+## 四、与设计的偏差说明（0 项，复核后已闭环）
 
-| # | 偏差项 | 设计原文 | 实际实现 | 原因与判定 |
-|---|---|---|---|---|
-| 1 | 工程列表接口返回实体而非投影 | §5.2.4「复用 `ExtendController.load`」vs §6.2「`folder_path` 不展示」 | 按 §5.2.4 复用框架 `load`，实体字段整体返回；**投影实现 `SwProjectAppService#loadProjects`（返回 `ProjectListVO`）已并行交付**，切换只需前端改 URL | 设计两处要求互相冲突，按 `unattended-mode`「能从设计文档唯一确定 → 直接执行」取 §5.2.4 明文的「复用」路径，同时把另一条路径也实现好，交由评审裁决。**已列入 ★ 项 1** |
+| # | 偏差项 | 处理结果 |
+|---|---|---|
+| 1 | 工程列表接口曾按 §5.2.4 字面「复用」而返回实体，未投影为 `ProjectListVO` | **已修复**：PM 复核裁决「复用接口形态 + 返回 §5.2.4 的 VO 投影」，两条并不互斥——`ExtendController#load` 为 `public` 非 `final`，已覆盖为返回 `ProjectListVO`，`/load.do` 路径与入参不变、前端零改动 |
 
-> 原「批量导入未接异步任务体」「`bw-excel` 未接 POI」两项在自检阶段发现后**已实现修复**：
-> 新增 `SwImportParseTask`（解压→识别→聚合→择一→落库→回写批次全链路）与
-> `FileContentTitleReader`（POI 读首个内容页标题），`batchImport` 已接线
-> `SwImportTaskExecutor.submit(...)`，并补 4 个端到端用例覆盖。
+> 另两处同类「实现了但没接线」的缺口在 PM 复核时一并指出并已修复：
+> `delete.do` 未接级联（框架 `delete` 只删主表，`t_sw_project_file` 留孤儿行）——
+> 已覆盖 `BaseAppServiceImpl#delete(String)` / `delete(List)` 委托 `deleteProject`。
+> 自检阶段先前发现并修复的：异步任务体未接线程池、内容页识别未接 POI
+> （新增 `SwImportParseTask` + `FileContentTitleReader`）。
 
-## 五、单元测试明细（51 例，全通过）
+## 五、单元测试明细（55 例，全通过）
 
 | 测试类 | 用例数 | 覆盖点 |
 |---|---|---|
@@ -87,10 +89,10 @@
 | `SafeZipExtractorTest` | 3 | 正常解压、zip slip 拒绝并记忽略、损坏 zip 返回中止而非抛异常 |
 | `BatchProgressHolderTest` | 5 | 百分比线性、除零保护、封顶 100、移除、未初始化返回 null |
 | `SwImportAppServiceTest` | 8 | 空文件拒绝、扩展名白名单、remark 超长、批次不存在、空 batchId、完成态 100%、运行态比例、errorMsg 透出 |
-| `SwProjectAppServiceTest` | 10 | 列表装配、pageSize 夹逼 100、pageNo 重置、级联删除、空 ID 幂等、FAILED 重跑、非 FAILED 拒绝、不存在拒绝、电压选项空兜底、字典两项 |
+| `SwProjectAppServiceTest` | 14 | 列表装配、pageSize 夹逼 100、pageNo 重置、级联删除、空 ID 幂等、FAILED 重跑、非 FAILED 拒绝、不存在拒绝、电压选项空兜底、字典两项、**框架入口 `delete(String)` 级联**、**批量 `delete(List)` 逐条级联**、**批量空列表不触库**、**列表 VO 字段集断言（九项齐全 / 五内部字段不得出现）** |
 | `SwImportParseTaskTest` | 4 | **端到端**：一个 zip 两工程 → 建 2 条工程 + 批次 SUCCESS；结算/概算并存 → 概算标排除但保留记录；空输入 → 批次 FAILED 且不抛异常；损坏 zip 不中断整批 |
 
-**执行命令与结果**：`mvn -o test` → `Tests run: 51, Failures: 0, Errors: 0, Skipped: 0` · `BUILD SUCCESS`
+**执行命令与结果**：`mvn -o test` → `Tests run: 55, Failures: 0, Errors: 0, Skipped: 0` · `BUILD SUCCESS`
 
 ## 六、设计文档问题与建议（提交评审关注）
 
@@ -103,8 +105,9 @@
 ## 七、结论
 
 - 后端 3 模块 `mvn compile` + `mvn test-compile` 通过；前端静态语法自检通过（无 `el-table`/`el-form`/`el-dialog` 绕过封装）。
-- 单元测试 51/51 通过，其中 4 个为「压缩包 → 工程」端到端用例。
+- 单元测试 55/55 通过，其中 4 个为「压缩包 → 工程」端到端用例、4 个为接口接线回归用例。
 - 169 条 DP 全部有落点，覆盖矩阵无空行。
 - 异步链路已完整接通（`batchImport` → 线程池 → `SwImportParseTask` → 落库 → 回写批次）。
-- **1 处设计自相矛盾已上报（★ 项 1），两条实现路径均已就绪**；3 处设计文档问题已附建议。
+- **接口接线已闭环**：`load.do` 返回 §5.2.4 的 `ProjectListVO` 投影（内部字段不出接口）、`delete.do` 级联删除文件行（无孤儿行），两处均有回归用例锁死。
+- 与设计偏差 **0 项**（原 1 项设计矛盾经 PM 复核裁决后已闭环）；另附 3 处设计文档改进建议。
 - 本报告为编码自检，不构成评审门禁留痕；G3 由代码审查员执行。
