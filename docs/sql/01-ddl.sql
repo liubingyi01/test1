@@ -172,25 +172,6 @@ CREATE TABLE t_sw_std_job_ref (
     machine_quota   DECIMAL(18,6) COMMENT '机械消耗量基准',
     total_quota     DECIMAL(18,6) COMMENT '合计消耗量基准',
     source_lib      VARCHAR(50)   COMMENT '来源库标识（STD_JOB_PRICE / STD_MATERIAL / DEVICE_PRICE）',
-
--- ============================================================
--- LARI-16（Slice S4 装置性材料匹配）：设备材料价格库只读映射表
--- 设计依据：docs/design/LARI-5/04-装置性材料匹配-设计.md §4.1 / §4.5
---
--- 两库（设备材料价格库 / 标准作业装置性材料库）未接入前的本地载体，
--- 业务侧通过 MaterialPriceProvider 接口访问，本表只读（BR-009 本系统不向两库写入）。
--- ============================================================
-CREATE TABLE t_sw_material_price_ref (
-    id              VARCHAR(40)   NOT NULL COMMENT '主键',
-    material_code   VARCHAR(100)  NOT NULL COMMENT '材料编码',
-    category_l1     VARCHAR(100)  COMMENT '大类',
-    category_l2     VARCHAR(100)  COMMENT '小类',
-    spec_model      VARCHAR(200)  COMMENT '规格型号',
-    material_name   VARCHAR(500)  NOT NULL COMMENT '材料全称（大类+小类+规格型号的展示串，模糊匹配主键）',
-    unit            VARCHAR(50)   COMMENT '计量单位',
-    std_price       DECIMAL(18,4) COMMENT '标准单价',
-    price_type      VARCHAR(20)   COMMENT '价格口径（字典 SW_PRICE_TYPE：TAX_IN-含税 / TAX_EX-不含税）',
-    source_lib      VARCHAR(50)   COMMENT '来源库标识（DEVICE_PRICE-设备材料价格库 / STD_MATERIAL-标准作业装置性材料库）',
     sync_time       DATETIME      COMMENT '同步时间',
     creator         VARCHAR(50)   COMMENT '创建人',
     creator_user_id VARCHAR(40)   COMMENT '创建人ID',
@@ -245,6 +226,42 @@ CREATE TABLE t_sw_job_match (
     matched_keyword VARCHAR(200)  COMMENT '命中的关键字（PROPOSAL 时）',
     unmatch_reason  VARCHAR(300)  COMMENT '未匹配原因',
     data_issue      VARCHAR(300)  COMMENT '数据标注：工作量缺失 / 合计与分项不一致 等',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_source (source_type, source_id),
+    INDEX idx_match_status (match_status),
+    INDEX idx_job_id (job_id)
+) COMMENT='作业匹配结果';
+
+
+-- ============================================================
+-- LARI-16（Slice S4 装置性材料匹配）：设备材料价格库只读映射表
+-- 设计依据：docs/design/LARI-5/04-装置性材料匹配-设计.md §4.1 / §4.5
+--
+-- 两库（设备材料价格库 / 标准作业装置性材料库）未接入前的本地载体，
+-- 业务侧通过 MaterialPriceProvider 接口访问，本表只读（BR-009 本系统不向两库写入）。
+-- ============================================================
+CREATE TABLE t_sw_material_price_ref (
+    id              VARCHAR(40)   NOT NULL COMMENT '主键',
+    material_code   VARCHAR(100)  NOT NULL COMMENT '材料编码',
+    category_l1     VARCHAR(100)  COMMENT '大类',
+    category_l2     VARCHAR(100)  COMMENT '小类',
+    spec_model      VARCHAR(200)  COMMENT '规格型号',
+    material_name   VARCHAR(500)  NOT NULL COMMENT '材料全称（大类+小类+规格型号的展示串，模糊匹配主键）',
+    unit            VARCHAR(50)   COMMENT '计量单位',
+    std_price       DECIMAL(18,4) COMMENT '标准单价',
+    price_type      VARCHAR(20)   COMMENT '价格口径（字典 SW_PRICE_TYPE：TAX_IN-含税 / TAX_EX-不含税）',
+    source_lib      VARCHAR(50)   COMMENT '来源库标识（DEVICE_PRICE-设备材料价格库 / STD_MATERIAL-标准作业装置性材料库）',
+    sync_time       DATETIME      COMMENT '同步时间',
+    creator         VARCHAR(50)   COMMENT '创建人',
+    creator_user_id VARCHAR(40)   COMMENT '创建人ID',
+    create_time     DATETIME      COMMENT '创建时间',
+    update_time     DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
     UNIQUE KEY uk_material_code (material_code),
     INDEX idx_category_l1 (category_l1),
     INDEX idx_category_l2 (category_l2),
@@ -270,6 +287,7 @@ CREATE TABLE t_sw_material_item (
     quantity        DECIMAL(18,6) COMMENT '数量',
     unit_price      DECIMAL(18,4) COMMENT '工程单价（取数规则 BR-003）',
     total_price     DECIMAL(18,2) COMMENT '工程合价（取数规则 BR-004，不补算）',
+    --- 匹配结果 ---
     matched_name    VARCHAR(500)  COMMENT '匹配到的库名称（大类+小类+规格型号）',
     std_unit        VARCHAR(50)   COMMENT '库中单位（用于单位一致性校验）',
     std_price       DECIMAL(18,4) COMMENT '标准单价',
@@ -280,17 +298,13 @@ CREATE TABLE t_sw_material_item (
     match_status    VARCHAR(20)   NOT NULL COMMENT '匹配状态（字典 SW_MATERIAL_MATCH_STATUS：MATCHED-已匹配 / UNMATCHED-未匹配）',
     match_level     VARCHAR(20)   COMMENT '匹配级别（字典 SW_MATCH_LEVEL：L3-三级 / L2-二级降级 / NONE-未匹配）',
     candidate_count INT           DEFAULT 0 COMMENT '候选条数（>1 标注存在多条候选）',
-    data_issue      VARCHAR(300)  COMMENT '数据标注：多列有值 / 合价缺失 / 数量格式异常 / 单位不一致 / 按二级名称匹配 / 数量缺失无法计算 / 存在多条候选',
+    data_issue      VARCHAR(300)  COMMENT '数据标注：多列有值 / 合价缺失 / 数量格式异常 / 单位不一致 / 按二级名称匹配 / 数量缺失无法计算',
     creator         VARCHAR(50)   COMMENT '创建人',
     creator_user_id VARCHAR(40)   COMMENT '创建人ID',
     create_time     DATETIME      COMMENT '创建时间',
     update_time     DATETIME      COMMENT '更新时间',
     PRIMARY KEY (id),
     INDEX idx_project_id (project_id),
-    INDEX idx_source (source_type, source_id),
-    INDEX idx_match_status (match_status),
-    INDEX idx_job_id (job_id)
-) COMMENT='作业匹配结果';
     INDEX idx_match_status (match_status),
     INDEX idx_material_name (material_name),
     INDEX idx_price_ref_id (price_ref_id)

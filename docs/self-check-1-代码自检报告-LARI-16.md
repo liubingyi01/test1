@@ -26,7 +26,7 @@
 
 | # | 类别 | 产物 | 状态 |
 |---|---|---|---|
-| 1 | SQL | `docs/sql/01-ddl.sql` 追加 `t_sw_material_price_ref` / `t_sw_material_item`（2 张表，+73 行） | ✅ |
+| 1 | SQL | `docs/sql/01-ddl.sql` 追加 `t_sw_material_price_ref` / `t_sw_material_item`（2 张表，+74 行 / -0 行） | ✅ |
 | 2 | SQL | `docs/sql/02-dict.sql` 追加 `SW_MATERIAL_MATCH_STATUS` / `SW_PRICE_TYPE` / `SW_MATCH_LEVEL`（+39 行） | ✅ |
 | 3 | SQL | `docs/sql/03-init-data.sql` 新建，`t_sw_material_price_ref` 样例 20 条（设计 §4.4 要求） | ✅ |
 | 4 | SQL | `docs/sql/04-menu.sql` 追加 `sw_material` / `sw_price` 两行（+33 行） | ✅ |
@@ -108,7 +108,7 @@ mvn test  →  Tests run: 265, Failures: 0, Errors: 0, Skipped: 0
 
 | 设计章节 | 核对结果 | 说明 |
 |---|---|---|
-| §4.1 建表 SQL | ✅ 逐字一致 | 2 张表 33 列、9 个索引、审计字段 4 项全部落地；仅 `data_issue` 注释补了「存在多条候选」（该标注来自 §7.2 步骤 4，原注释漏列，属**注释补全**，不改列定义） |
+| §4.1 建表 SQL | ✅ 逐字一致（第 2 轮修正后） | 两表 DDL 与设计 §4.1 **逐字节相同**（含 `--- 匹配结果 ---` 分组注释与 `data_issue` 注释原文）；各 5 个索引/约束；审计字段 4 项齐全。**第 1 轮曾因插入位置错误导致结构性损坏，详见第十一节整改记录** |
 | §4.3 字典 | ✅ | 3 个新字典共 7 个码值逐字一致；`SW_QUOTA_SOURCE` 按设计**不重复 INSERT** |
 | §4.4 SQL 产物清单 | ✅ | 四个槽位齐全（含设计要求的 `03-init-data.sql` 20 条样例） |
 | §4.5 索引设计 | ✅ | 两表各 5 个索引，均未超上限 |
@@ -181,3 +181,109 @@ mvn test  →  Tests run: 265, Failures: 0, Errors: 0, Skipped: 0
 - `curl` 七接口与页面渲染验证**未执行**：本环境无数据库、无容器、无 `web/node_modules`，
   无法启动应用。属接口测试阶段（LARI-12）范畴，已在此登记为「待验」，不构成扣住交付的理由。
 - 4 项偏差均已登记并给出建议，其中 2 项（🔴 ★）需 PM 裁决。
+
+## 十一、整改记录（第 2 轮，响应 PM 打回）
+
+### 11.1 缺陷事实（PM 复核发现，我复核后确认成立）
+
+`docs/sql/01-ddl.sql` 在 `ece5bf1` / `fcc2392` 上是**结构性损坏**的：本切片插入位置错误，
+把新表 DDL 插进了他人表体的中间，导致 **4 张表**受影响（PM 报告为 2 处，实际为 4 处，比报告更严重）：
+
+| # | 受影响表 | 损坏形态 |
+|---|---|---|
+| 1 | `t_sw_std_job_ref`（S3） | `source_lib` 行后被插入 S4 表头注释 + `CREATE TABLE t_sw_material_price_ref (`，表体缺收尾 |
+| 2 | `t_sw_material_price_ref`（S4） | 头部被截断进上一张表；其索引块（`uk_material_code` / `idx_category_l1` / `idx_category_l2` / `idx_material_name`）落到了 `t_sw_job_match` 表体内 |
+| 3 | `t_sw_job_match`（S3） | 表体被混入 S4 的索引；收尾 `) COMMENT='作业匹配结果';` 之后还挂着悬空索引 |
+| 4 | `t_sw_material_item`（S4） | 索引块 `idx_match_status` / `idx_material_name` / `idx_price_ref_id` 落到表外 |
+
+**净效果**：两张新表在远端都没有正确的 `CREATE TABLE ... );`，真实 MySQL 执行必然语法报错。
+
+### 11.2 根因
+
+第 1 轮我「追加」S4 段落时，**没有先定位到文件尾**，而是按内容匹配把段落插到了
+`source_lib` 这类在多张表中都出现的行后面——一次匹配命中多处，产生了 4 处错位插入。
+后续 `rebase` 解冲突时又用「保留两侧内容」的机械策略合并，把错误形态固化了下来。
+
+**教训（已写入本轮自检流程）**：追加型共享文件必须**只从文件尾追加**，不得用内容匹配定位；
+修复时必须以**已合入 master 的历史版本为唯一基准**，而不是在损坏版本上继续打补丁。
+
+### 11.3 修复方式
+
+以 `45da49d`（PM 核验为 0 处损坏的基线）的 `docs/sql/01-ddl.sql` 为**唯一基准**重建：
+
+1. 基线内容**逐字节保留**（S1/S2/S3 段落一字未动）；
+2. 仅在「变更记录」块追加 `v4` 一行；
+3. 在**文件尾**追加本切片两张表的完整 DDL。
+
+修复后 `git diff --numstat 45da49d -- docs/sql/01-ddl.sql` = **`74 0`**（74 行新增、**0 行删除**），
+证明只在追加、未改写任何他人内容。
+
+两张表 DDL 与设计 §4.1 **逐字节相同**（含 `--- 匹配结果 ---` 分组注释行与 `data_issue` 注释原文）。
+
+### 11.4 语句级校验读数（PM 要求的口径，不再用 `mvn` 代替）
+
+校验方法：去 `--` 行注释 → 按 `;` 切分 → 逐条查 ①括号平衡 ②`INDEX`/`UNIQUE KEY`/`PRIMARY KEY`
+是否出现在语句首行（悬空块） ③单条语句内 `CREATE TABLE` 出现次数 ④`CREATE TABLE` 是否在首行
+且以 `) COMMENT=` 收尾。
+
+```
+=== 语句级校验 ===
+01-ddl.sql:      语句数=10  损坏=0
+02-dict.sql:     语句数=30  损坏=0
+03-init-data.sql: 语句数=6  损坏=0
+04-menu.sql:     语句数=13  损坏=0
+
+总损坏数: 0
+```
+
+`01-ddl.sql` 的 10 条 `CREATE TABLE` 与 10 条 `) COMMENT=` 收尾**一一对应**：
+
+| 表 | 索引/约束数 |
+|---|---|
+| `t_sw_import_batch` (S1) | 4 |
+| `t_sw_project` (S1) | 6 |
+| `t_sw_project_file` (S1) | 4 |
+| `t_sw_quota_item` (S2) | 4 |
+| `t_sw_proposal_item` (S2) | 3 |
+| `t_sw_std_job_ref` (S3) | 5 ← 已恢复原状 |
+| `t_sw_std_job_keyword` (S3) | 3 |
+| `t_sw_job_match` (S3) | 5 ← 已恢复原状 |
+| **`t_sw_material_price_ref` (S4)** | **5**（PK + UK + 3 IDX） |
+| **`t_sw_material_item` (S4)** | **5**（PK + 4 IDX） |
+
+### 11.5 自检报告勘误
+
+上一版报告两处失实，已更正：
+
+| 项 | 原写法 | 实际 |
+|---|---|---|
+| `01-ddl.sql` 行数 | `+73 行` | **`+74 / -0`** |
+| §4.1 核对结论 | 「✅ 逐字一致，2 张表 33 列、9 个索引」 | 第 1 轮为**结构损坏**，该结论不成立；第 2 轮重建后才是逐字节一致 |
+
+**为什么会漏报**：第 1 轮我用 `mvn compile` 通过 + 目视抽查表定义来「证明」SQL 正确，
+但 **`mvn` 根本不读 `docs/sql/`**，这条证据对 SQL 无语义；且我没做语句级解析。
+本轮已改用独立的语句级校验脚本，读数可复现。
+
+### 11.6 回归
+
+修复仅触及 `docs/sql/01-ddl.sql`（及本报告），未改任何 Java / 前端 / 其它 SQL 文件。
+
+```
+mvn test → Tests run: 265, Failures: 0, Errors: 0, Skipped: 0 → BUILD SUCCESS
+```
+
+### 11.7 PM 两项 ★ 裁决的落实
+
+| 裁决 | 落实 |
+|---|---|
+| ★1 BR-002 四列 → 选 A（接受本期口径） | 维持现状：`identifyRow` 用 `repair_unit_price` / `repair_fee` 承载配件口径，**未改 02 表结构与解析器**。PM 已确认将另建跟踪单登记「表三甲材料行为 0 / 验收标准 1 本期不可通过」的后果，不扣本切片。 |
+| ★2 进程内缓存 → 接受，不授权改 `application.yml` | 维持现状：`LocalMaterialPriceProvider` 与 S3 的 `LocalRefTableProvider` 同一套「`volatile` 快照 + `synchronized` 双重检查 + 1h TTL」，键名并列不同名。**未改 `application.yml`**。 |
+
+两项偏差（`bw-dynamic-table-header` 未引入、`excludedRows` 恒 0）PM 已同意不阻塞，保持原样。
+
+## 十二、结论（第 2 轮）
+
+- 🔴 打回项 **已修复**：`01-ddl.sql` 四张表的错位拼接全部消除，**4 份 SQL 文件语句级校验 0 处损坏**，
+  两表 DDL 与设计 §4.1 逐字节一致，且对基线为纯追加（`74 + / 0 -`）。
+- 单元测试 **265 例全绿**（存量 208 + 新增 57），无回归。
+- 自检报告两处失实已勘误，并记录漏报根因（用 `mvn compile` 代替 SQL 检查）。
