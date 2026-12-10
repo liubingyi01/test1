@@ -97,6 +97,12 @@ public class SwExtractAppService extends BaseAppServiceImpl<SwQuotaItem> {
     /** 批量插入的分批大小（设计 §3.3 性能要求②：每 500 行一批）。 */
     static final int BATCH_SIZE = 500;
 
+    /** 默认每页条数（设计 §5.2.2）。 */
+    static final int DEFAULT_PAGE_SIZE = 20;
+
+    /** 每页条数上限（设计 §5.2.2「默认 20，上限 100」）。 */
+    static final int MAX_PAGE_SIZE = 100;
+
     /** 造价文件类型（与 01 模块 {@code SW_FILE_TYPE} 一致）。 */
     private static final String[] COST_FILE_TYPES = {"ESTIMATE", "BUDGET", "SETTLEMENT"};
 
@@ -386,6 +392,133 @@ public class SwExtractAppService extends BaseAppServiceImpl<SwQuotaItem> {
         }
         batchInsertProposal(entities);
         return entities.size();
+    }
+
+    /**
+     * 定额条目分页查询（设计 §5.2.2，供 Controller 覆盖 {@code load} 使用）。
+     *
+     * <p><b>入参语义</b>：{@code query} 承载筛选条件与分页参数——
+     * {@code projectId} / {@code sourceTable} / {@code quotaCode} 精确，
+     * {@code itemName} 模糊；{@code pageNo} / {@code pageSize} 通过基类的
+     * {@code beginNum} / {@code pageSize} 生效。</p>
+     *
+     * <p><b>关键边界</b>：{@code pageNo} 小于 1 时按 1 处理；{@code pageSize} 超过
+     * {@link #MAX_PAGE_SIZE} 时夹到上限，避免一次拉全表（设计 §5.2.2 上限 100）。</p>
+     *
+     * @param query 查询条件 + 分页参数，可为 {@code null}
+     * @return 分页结果，{@code items} 为视图对象列表，{@code count} 为总数
+     */
+    public com.bw.core.dto.PageResp<com.bw.test.extract.dto.QuotaItemVO> loadQuotaItems(SwQuotaItem query) {
+        SwQuotaItem condition = query == null ? new SwQuotaItem() : query;
+        applyPaging(condition);
+
+        int count = swQuotaItemService.queryCount(condition);
+        List<SwQuotaItem> rows = swQuotaItemService.queryPage(condition);
+
+        List<com.bw.test.extract.dto.QuotaItemVO> items =
+                new ArrayList<com.bw.test.extract.dto.QuotaItemVO>();
+        if (rows != null) {
+            for (SwQuotaItem row : rows) {
+                items.add(toQuotaVO(row));
+            }
+        }
+        com.bw.core.dto.PageResp<com.bw.test.extract.dto.QuotaItemVO> page =
+                new com.bw.core.dto.PageResp<com.bw.test.extract.dto.QuotaItemVO>();
+        page.setItems(items);
+        page.setCount(count);
+        return page;
+    }
+
+    /**
+     * 工作量条目分页查询（设计 §5.2.5，供 Controller 覆盖 {@code load} 使用）。
+     *
+     * <p><b>入参语义</b>：{@code projectId} 精确、{@code workItem} 模糊；
+     * 分页参数语义与定额条目一致。</p>
+     *
+     * @param query 查询条件 + 分页参数，可为 {@code null}
+     * @return 分页结果，{@code items} 为视图对象列表，{@code count} 为总数
+     */
+    public com.bw.core.dto.PageResp<com.bw.test.extract.dto.ProposalItemVO> loadProposalItems(
+            SwProposalItem query) {
+        SwProposalItem condition = query == null ? new SwProposalItem() : query;
+        applyPaging(condition);
+
+        int count = swProposalItemService.queryCount(condition);
+        List<SwProposalItem> rows = swProposalItemService.queryPage(condition);
+
+        List<com.bw.test.extract.dto.ProposalItemVO> items =
+                new ArrayList<com.bw.test.extract.dto.ProposalItemVO>();
+        if (rows != null) {
+            for (SwProposalItem row : rows) {
+                items.add(toProposalVO(row));
+            }
+        }
+        com.bw.core.dto.PageResp<com.bw.test.extract.dto.ProposalItemVO> page =
+                new com.bw.core.dto.PageResp<com.bw.test.extract.dto.ProposalItemVO>();
+        page.setItems(items);
+        page.setCount(count);
+        return page;
+    }
+
+    /**
+     * 统一夹逼分页参数并折算 {@code beginNum}（列表查询共用）。
+     *
+     * @param condition 承载分页参数的模型，非空
+     */
+    private void applyPaging(com.bw.core.model.BaseModel condition) {
+        int pageNo = condition.getBeginNum() == null ? 1 : condition.getBeginNum().intValue();
+        if (pageNo < 1) {
+            pageNo = 1;
+        }
+        int pageSize = condition.getPageSize() == null
+                ? DEFAULT_PAGE_SIZE : condition.getPageSize().intValue();
+        if (pageSize < 1) {
+            pageSize = DEFAULT_PAGE_SIZE;
+        }
+        if (pageSize > MAX_PAGE_SIZE) {
+            pageSize = MAX_PAGE_SIZE;
+        }
+        condition.setBeginNum(Integer.valueOf((pageNo - 1) * pageSize));
+        condition.setPageSize(Integer.valueOf(pageSize));
+    }
+
+    /**
+     * 定额条目实体转列表视图对象，隐藏内部列（设计 §6.2「明确不进入前端的字段」）。
+     *
+     * @param entity 定额条目实体，非空
+     * @return 列表行视图对象
+     */
+    private com.bw.test.extract.dto.QuotaItemVO toQuotaVO(SwQuotaItem entity) {
+        com.bw.test.extract.dto.QuotaItemVO vo = new com.bw.test.extract.dto.QuotaItemVO();
+        vo.setId(entity.getId());
+        vo.setSourceTable(entity.getSourceTable());
+        vo.setQuotaCode(entity.getQuotaCode());
+        vo.setItemName(entity.getItemName());
+        vo.setUnit(entity.getUnit());
+        vo.setQuantity(entity.getQuantity());
+        vo.setRepairFee(entity.getRepairFee());
+        vo.setLaborFee(entity.getLaborFee());
+        vo.setMachineFee(entity.getMachineFee());
+        vo.setDataIssue(entity.getDataIssue());
+        return vo;
+    }
+
+    /**
+     * 工作量条目实体转列表视图对象，隐藏 {@code keyword} 与内部关联字段。
+     *
+     * @param entity 工作量条目实体，非空
+     * @return 列表行视图对象
+     */
+    private com.bw.test.extract.dto.ProposalItemVO toProposalVO(SwProposalItem entity) {
+        com.bw.test.extract.dto.ProposalItemVO vo = new com.bw.test.extract.dto.ProposalItemVO();
+        vo.setId(entity.getId());
+        vo.setWorkItem(entity.getWorkItem());
+        vo.setKeyword(entity.getKeyword());
+        vo.setWorkQty(entity.getWorkQty());
+        vo.setWorkUnit(entity.getWorkUnit());
+        vo.setSourceText(entity.getSourceText());
+        vo.setDataIssue(entity.getDataIssue());
+        return vo;
     }
 
     /**

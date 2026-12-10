@@ -2,12 +2,18 @@ package com.bw.test.extract.controller;
 
 import com.bw.biz.extract.model.SwQuotaItem;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.PageResp;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
+import com.bw.log.annotation.OperateLog;
+import com.bw.log.constant.EventType;
+import com.bw.log.constant.RiskLevel;
+import com.bw.test.extract.dto.QuotaItemVO;
 import com.bw.test.extract.dto.UnmatchedCodeVO;
 import com.bw.test.extract.txn.SwExtractAppService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,15 +23,15 @@ import java.util.List;
 /**
  * 定额条目 REST 接口层（设计 02 §5.1 接口 2、3、4 / §7.1 {@code SwQuotaController}）。
  *
- * <p><b>作用</b>：复用框架 {@link ExtendController} 的 {@code index / load} 两个通用接口
- * （定额条目下拉初始化、分页查询），并在其上补充 {@code unmatchedCode}
- * （未取到定额编码清单）一个自定义接口。</p>
+ * <p><b>作用</b>：复用框架 {@link ExtendController} 的 {@code index / load} 接口形态
+ * （路径、入参、鉴权、日志注解），并按设计 §5.2.2 的逐接口契约把 {@code load} 覆盖为
+ * 返回视图对象投影；另补充 {@code unmatchedCode}（未取到定额编码清单）一个自定义接口。</p>
  *
- * <p><b>复用而非重写</b>：{@code load} 返回 {@code BwResult<PageResp<SwQuotaItem>>}；
- * 前端按字段名取展示列，多出的内部列（{@code projectId} / {@code materialFee} /
- * {@code totalFee} / 审计字段）由前端不绑定即不展示——这是设计 §5.2.2
- * 「复用 {@code ExtendController.load}」的直接结果。需要投影时走
- * {@code QuotaItemVO} 的独立查询路径。</p>
+ * <p><b>为什么覆盖 {@code load} 而不是改 {@code findPage}</b>：父类
+ * {@code BaseAppServiceImpl#findPage} 的返回类型 {@code ResponseModel<T>} 中 T 为实体
+ * （泛型已固定），在该签名下拿不到 VO；而 {@code ExtendController#load} 是
+ * {@code public} 非 {@code final}，覆盖它既不用改框架、也不用改前端。此做法与切片 S1
+ * 的 {@code SwProjectController#load} 保持一致。</p>
  *
  * <p><b>路径约定</b>：类级 {@code /extract/quota}，与设计 §5.1 一致。</p>
  *
@@ -53,6 +59,40 @@ public class SwQuotaController extends ExtendController<SwQuotaItem> {
     }
 
     /**
+     * 定额条目分页查询（设计 §5.2.2，覆盖框架 {@code ExtendController#load}）。
+     *
+     * <p><b>作用</b>：把框架直出实体的行为改为返回 §5.2.2 约定的视图对象投影——
+     * 只上送 {@code id / sourceTable / quotaCode / itemName / unit / quantity /
+     * repairFee / laborFee / machineFee / dataIssue}，<b>不再上送</b>
+     * {@code projectId / materialFee / totalFee / repairUnitPrice / rowNo / keyword} 与
+     * 审计字段（设计 §6.2「明确不进入前端的字段」）。</p>
+     *
+     * <p><b>入参契约不变</b>：沿用 {@code @RequestBody SwQuotaItem}，前端 URL 与入参不受影响；
+     * {@code projectId} 精确、{@code sourceTable} 精确、{@code quotaCode} 精确、
+     * {@code itemName} 模糊，分页参数 {@code pageNo} / {@code pageSize} 语义与覆盖前一致。</p>
+     *
+     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageNo} 小于 1 按 1 处理，由
+     * {@code SwExtractAppService#loadQuotaItems} 统一夹逼；请求体为 {@code null} 时
+     * 按无条件分页返回。</p>
+     *
+     * @param request 查询条件 + 分页参数，可为 {@code null}
+     * @return {@code BwResult<PageResp<QuotaItemVO>>}，失败时返回失败态
+     */
+    @Override
+    @PostMapping("/load.do")
+    @OperateLog(type = "query", code = "swQuotaLoad", name = "定额条目查询",
+            desc = "分页查询工程造价定额条目", riskLevel = RiskLevel.LOW,
+            eventType = EventType.SERVICE)
+    public BwResult load(@RequestBody SwQuotaItem request) {
+        try {
+            return BwResult.success(swExtractAppService.loadQuotaItems(request));
+        } catch (RuntimeException e) {
+            // 查询失败不下抛，转统一失败态，避免前端拿到 500
+            return BwResult.fail(e.getMessage());
+        }
+    }
+
+    /**
      * 未取到定额编码的行清单（设计 §5.2.4 接口 4 / BR-004）。
      *
      * <p><b>作用</b>：返回该工程中 {@code quota_code IS NULL} 的行，供结果页
@@ -73,3 +113,4 @@ public class SwQuotaController extends ExtendController<SwQuotaItem> {
         }
     }
 }
+

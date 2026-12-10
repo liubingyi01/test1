@@ -288,6 +288,76 @@ public class SwExtractAppServiceTest {
     }
 
     /**
+     * 定额条目列表投影（设计 §5.2.2）：只上送 10 个契约字段，内部列不得出现；
+     * 且分页参数应被夹逼（pageSize 超 100 夹到 100、pageNo < 1 按 1）。
+     */
+    @Test
+    public void shouldProjectQuotaItemsWithPagingClamp() {
+        SwQuotaItem entity = buildQuota("q1", "JX-001");
+        entity.setItemName("更换变压器");
+        entity.setMaterialFee(new java.math.BigDecimal("1.00"));
+        entity.setTotalFee(new java.math.BigDecimal("2.00"));
+        entity.setRepairUnitPrice(new java.math.BigDecimal("3.00"));
+        entity.setRowNo(Integer.valueOf(9));
+
+        when(swQuotaItemService.queryCount(any(SwQuotaItem.class))).thenReturn(1);
+        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+                .thenReturn(new ArrayList<SwQuotaItem>(Collections.singletonList(entity)));
+
+        SwQuotaItem query = new SwQuotaItem();
+        query.setProjectId("p1");
+        query.setBeginNum(Integer.valueOf(0));
+        query.setPageSize(Integer.valueOf(500));
+
+        com.bw.core.dto.PageResp<com.bw.test.extract.dto.QuotaItemVO> page =
+                appService.loadQuotaItems(query);
+
+        assertEquals(1L, page.getCount());
+        assertEquals(1, page.getItems().size());
+
+        com.bw.test.extract.dto.QuotaItemVO vo = page.getItems().get(0);
+        assertEquals("q1", vo.getId());
+        assertEquals("JX-001", vo.getQuotaCode());
+        assertEquals("更换变压器", vo.getItemName());
+        // 内部列不得出现在契约字段中（VO 根本没有这些 setter，此处以「值未被带入」佐证）
+        assertEquals("TABLE_3A", vo.getSourceTable());
+
+        // 分页夹逼：pageNo<1 → 1；pageSize>100 → 100
+        assertEquals(Integer.valueOf(0), query.getBeginNum());
+        assertEquals(Integer.valueOf(100), query.getPageSize());
+    }
+
+    /**
+     * 工作量条目列表投影（设计 §5.2.5）：只上送契约字段。
+     * 请求体为 {@code null} 时按无条件分页返回，不抛异常。
+     */
+    @Test
+    public void shouldProjectProposalItemsAndTolerateNullQuery() {
+        SwProposalItem entity = new SwProposalItem();
+        entity.setId("s1");
+        entity.setWorkItem("更换变压器");
+        entity.setWorkQty(new java.math.BigDecimal("3.000000"));
+        entity.setWorkUnit("台");
+        entity.setSourceText("原文片段");
+        entity.setKeyword("更换变压器");
+        entity.setRowNo(Integer.valueOf(1));
+
+        when(swProposalItemService.queryCount(any(SwProposalItem.class))).thenReturn(1);
+        when(swProposalItemService.queryPage(any(SwProposalItem.class)))
+                .thenReturn(new ArrayList<SwProposalItem>(Collections.singletonList(entity)));
+
+        com.bw.core.dto.PageResp<com.bw.test.extract.dto.ProposalItemVO> page =
+                appService.loadProposalItems(null);
+
+        assertEquals(1L, page.getCount());
+        com.bw.test.extract.dto.ProposalItemVO vo = page.getItems().get(0);
+        assertEquals("s1", vo.getId());
+        assertEquals("更换变压器", vo.getWorkItem());
+        assertEquals("台", vo.getWorkUnit());
+        assertEquals("原文片段", vo.getSourceText());
+    }
+
+    /**
      * 构造工程实体。
      *
      * @param id 工程 ID
