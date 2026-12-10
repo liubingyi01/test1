@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwProjectFile">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束 -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按排序号升序，保持压缩包展开顺序 -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.sort_no ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id             AS id,
+            t.project_id     AS projectId,
+            t.att_id         AS attId,
+            t.file_name      AS fileName,
+            t.folder_path    AS folderPath,
+            t.file_ext       AS fileExt,
+            t.file_size      AS fileSize,
+            t.file_type      AS fileType,
+            t.file_type_source AS fileTypeSource,
+            t.multi_type_hit AS multiTypeHit,
+            t.is_excluded    AS isExcluded,
+            t.exclude_reason AS excludeReason,
+            t.sort_no        AS sortNo,
+            t.creator        AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time    AS createTime,
+            t.update_time    AS updateTime
+        FROM t_sw_project_file t
+
+        ]]>
+    </sql>
+
+    <!-- 查询条件 -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="fileName != null and fileName != ''">
+                and t.file_name like concat('%', #{fileName}, '%')
+            </if>
+            <if test="fileType != null and fileType != ''">
+                and t.file_type = #{fileType}
+            </if>
+            <if test="isExcluded != null">
+                and t.is_excluded = #{isExcluded}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条文件 -->
+    <select id="selectByPrimaryKey" resultType="swProjectFile" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询文件 -->
+    <select id="selectByPrimaryKeys" resultType="swProjectFile" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!--
+        按工程 ID 查询全部文件（含被择一排除的行，按 sort_no 升序）。
+        「含排除行」是「择一规则不丢数据」的实现前提（设计 §3.2）。
+    -->
+    <select id="selectByProjectId" resultType="swProjectFile" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value}
+        ORDER BY t.sort_no ASC, t.id ASC
+    </select>
+
+    <!-- 按批次 ID 查询全部文件：经 t_sw_project 关联，供批次明细一次性装配三个清单 -->
+    <select id="selectByBatchId" resultType="swProjectFile" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id in (
+            select p.id from t_sw_project p where p.batch_id = #{value}
+        )
+        ORDER BY t.sort_no ASC, t.id ASC
+    </select>
+
+    <!-- 新增文件 -->
+    <insert id="insert" parameterType="swProjectFile">
+        INSERT INTO t_sw_project_file
+            (id, project_id, att_id, file_name, folder_path, file_ext, file_size,
+             file_type, file_type_source, multi_type_hit, is_excluded, exclude_reason, sort_no,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{attId,jdbcType=VARCHAR}, #{fileName},
+             #{folderPath,jdbcType=VARCHAR}, #{fileExt,jdbcType=VARCHAR}, #{fileSize,jdbcType=BIGINT},
+             #{fileType,jdbcType=VARCHAR}, #{fileTypeSource,jdbcType=VARCHAR},
+             #{multiTypeHit,jdbcType=VARCHAR}, #{isExcluded,jdbcType=TINYINT},
+             #{excludeReason,jdbcType=VARCHAR}, #{sortNo,jdbcType=INTEGER},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 按主键物理删除文件 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_project_file where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除文件 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_project_file where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 按条件删除文件：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swProjectFile">
+        delete t from t_sw_project_file t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!--
+        按工程 ID 级联删除该工程的送审文件（工程删除时调用，设计 §5.2.7）。
+        条件含 project_id 等值判断，不会被 SafeDeleteOrUpdateInterceptor 判为无条件删除。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_project_file where project_id = #{value}
+    </delete>
+
+    <!-- 按主键选择性更新文件 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swProjectFile">
+        update t_sw_project_file
+        <set>
+            <if test="projectId != null">project_id = #{projectId},</if>
+            <if test="attId != null">att_id = #{attId,jdbcType=VARCHAR},</if>
+            <if test="fileName != null">file_name = #{fileName},</if>
+            <if test="folderPath != null">folder_path = #{folderPath,jdbcType=VARCHAR},</if>
+            <if test="fileExt != null">file_ext = #{fileExt,jdbcType=VARCHAR},</if>
+            <if test="fileSize != null">file_size = #{fileSize,jdbcType=BIGINT},</if>
+            <if test="fileType != null">file_type = #{fileType,jdbcType=VARCHAR},</if>
+            <if test="fileTypeSource != null">file_type_source = #{fileTypeSource,jdbcType=VARCHAR},</if>
+            <if test="multiTypeHit != null">multi_type_hit = #{multiTypeHit,jdbcType=VARCHAR},</if>
+            <if test="isExcluded != null">is_excluded = #{isExcluded,jdbcType=TINYINT},</if>
+            <if test="excludeReason != null">exclude_reason = #{excludeReason,jdbcType=VARCHAR},</if>
+            <if test="sortNo != null">sort_no = #{sortNo,jdbcType=INTEGER},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询文件列表 -->
+    <select id="selectByExample" resultType="swProjectFile" parameterType="swProjectFile">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swProjectFile">
+        select count(*) from t_sw_project_file t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swProjectFile" parameterType="swProjectFile">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量插入文件：一个工程的文件数可能较多，走批量以避免逐条往返 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_project_file
+            (id, project_id, att_id, file_name, folder_path, file_ext, file_size,
+             file_type, file_type_source, multi_type_hit, is_excluded, exclude_reason, sort_no,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.attId,jdbcType=VARCHAR}, #{item.fileName},
+             #{item.folderPath,jdbcType=VARCHAR}, #{item.fileExt,jdbcType=VARCHAR}, #{item.fileSize,jdbcType=BIGINT},
+             #{item.fileType,jdbcType=VARCHAR}, #{item.fileTypeSource,jdbcType=VARCHAR},
+             #{item.multiTypeHit,jdbcType=VARCHAR}, #{item.isExcluded,jdbcType=TINYINT},
+             #{item.excludeReason,jdbcType=VARCHAR}, #{item.sortNo,jdbcType=INTEGER},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 批量按主键选择性更新文件（主要用于择一排除结果回写） -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_project_file
+            <set>
+                <if test="item.fileType != null">file_type = #{item.fileType,jdbcType=VARCHAR},</if>
+                <if test="item.fileTypeSource != null">file_type_source = #{item.fileTypeSource,jdbcType=VARCHAR},</if>
+                <if test="item.multiTypeHit != null">multi_type_hit = #{item.multiTypeHit,jdbcType=VARCHAR},</if>
+                <if test="item.isExcluded != null">is_excluded = #{item.isExcluded,jdbcType=TINYINT},</if>
+                <if test="item.excludeReason != null">exclude_reason = #{item.excludeReason,jdbcType=VARCHAR},</if>
+                <if test="item.sortNo != null">sort_no = #{item.sortNo,jdbcType=INTEGER},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

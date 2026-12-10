@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwProject">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按导入时间倒序（需求 UC-003「默认倒序」） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.create_time DESC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id               AS id,
+            t.batch_id         AS batchId,
+            t.batch_no         AS batchNo,
+            t.project_name     AS projectName,
+            t.folder_path      AS folderPath,
+            t.voltage_level    AS voltageLevel,
+            t.cost_file_type   AS costFileType,
+            t.file_count       AS fileCount,
+            t.process_status   AS processStatus,
+            t.process_progress AS processProgress,
+            t.fail_reason      AS failReason,
+            t.creator          AS creator,
+            t.creator_user_id  AS creatorUserId,
+            t.create_time      AS createTime,
+            t.update_time      AS updateTime
+        FROM t_sw_project t
+
+        ]]>
+    </sql>
+
+    <!-- 工程列表查询条件：工程名称模糊，其余等值（设计 §5.2.4） -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="batchId != null and batchId != ''">
+                and t.batch_id = #{batchId}
+            </if>
+            <if test="batchNo != null and batchNo != ''">
+                and t.batch_no = #{batchNo}
+            </if>
+            <if test="projectName != null and projectName != ''">
+                and t.project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="voltageLevel != null and voltageLevel != ''">
+                and t.voltage_level = #{voltageLevel}
+            </if>
+            <if test="costFileType != null and costFileType != ''">
+                and t.cost_file_type = #{costFileType}
+            </if>
+            <if test="processStatus != null and processStatus != ''">
+                and t.process_status = #{processStatus}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条工程 -->
+    <select id="selectByPrimaryKey" resultType="swProject" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询工程 -->
+    <select id="selectByPrimaryKeys" resultType="swProject" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按批次 ID 查询该批次建立的工程，供批次结果明细使用（设计 §5.2.9） -->
+    <select id="selectByBatchId" resultType="swProject" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.batch_id = #{value}
+        ORDER BY t.create_time ASC
+    </select>
+
+    <!-- 按工程名称精确查询，用于单工程导入的重名探测（BR-007：重名不拒绝，仅提示） -->
+    <select id="selectByProjectName" resultType="swProject" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_name = #{value}
+    </select>
+
+    <!--
+        电压等级去重选项（设计 §5.2.6）：
+        取已导入工程中非空电压等级的唯一值；按数值前缀升序，保证 35kV 排在 110kV 前。
+    -->
+    <select id="queryVoltageOptions" resultType="java.lang.String" parameterType="java.lang.Object">
+        SELECT t.voltage_level
+        FROM t_sw_project t
+        WHERE t.voltage_level IS NOT NULL AND t.voltage_level &lt;&gt; ''
+        GROUP BY t.voltage_level
+        ORDER BY CAST(REPLACE(t.voltage_level, 'kV', '') AS DECIMAL(10,2)) ASC
+    </select>
+
+    <!-- 新增工程 -->
+    <insert id="insert" parameterType="swProject">
+        INSERT INTO t_sw_project
+            (id, batch_id, batch_no, project_name, folder_path, voltage_level, cost_file_type,
+             file_count, process_status, process_progress, fail_reason,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{batchId}, #{batchNo}, #{projectName}, #{folderPath},
+             #{voltageLevel,jdbcType=VARCHAR}, #{costFileType,jdbcType=VARCHAR},
+             #{fileCount,jdbcType=INTEGER}, #{processStatus}, #{processProgress,jdbcType=TINYINT},
+             #{failReason,jdbcType=VARCHAR},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 按主键物理删除工程（仅主键条件，属完整条件删除） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_project where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除工程 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_project where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 按条件删除工程：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swProject">
+        delete t from t_sw_project t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：进度推进与重新处理均走此语句 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swProject">
+        update t_sw_project
+        <set>
+            <if test="batchId != null">batch_id = #{batchId},</if>
+            <if test="batchNo != null">batch_no = #{batchNo},</if>
+            <if test="projectName != null">project_name = #{projectName},</if>
+            <if test="folderPath != null">folder_path = #{folderPath},</if>
+            <if test="voltageLevel != null">voltage_level = #{voltageLevel,jdbcType=VARCHAR},</if>
+            <if test="costFileType != null">cost_file_type = #{costFileType,jdbcType=VARCHAR},</if>
+            <if test="fileCount != null">file_count = #{fileCount,jdbcType=INTEGER},</if>
+            <if test="processStatus != null">process_status = #{processStatus},</if>
+            <if test="processProgress != null">process_progress = #{processProgress,jdbcType=TINYINT},</if>
+            <if test="failReason != null">fail_reason = #{failReason,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询工程列表 -->
+    <select id="selectByExample" resultType="swProject" parameterType="swProject">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swProject">
+        select count(*) from t_sw_project t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swProject" parameterType="swProject">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量插入工程 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_project
+            (id, batch_id, batch_no, project_name, folder_path, voltage_level, cost_file_type,
+             file_count, process_status, process_progress, fail_reason,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.batchId}, #{item.batchNo}, #{item.projectName}, #{item.folderPath},
+             #{item.voltageLevel,jdbcType=VARCHAR}, #{item.costFileType,jdbcType=VARCHAR},
+             #{item.fileCount,jdbcType=INTEGER}, #{item.processStatus}, #{item.processProgress,jdbcType=TINYINT},
+             #{item.failReason,jdbcType=VARCHAR},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 批量按主键选择性更新工程 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_project
+            <set>
+                <if test="item.projectName != null">project_name = #{item.projectName},</if>
+                <if test="item.voltageLevel != null">voltage_level = #{item.voltageLevel,jdbcType=VARCHAR},</if>
+                <if test="item.costFileType != null">cost_file_type = #{item.costFileType,jdbcType=VARCHAR},</if>
+                <if test="item.fileCount != null">file_count = #{item.fileCount,jdbcType=INTEGER},</if>
+                <if test="item.processStatus != null">process_status = #{item.processStatus},</if>
+                <if test="item.processProgress != null">process_progress = #{item.processProgress,jdbcType=TINYINT},</if>
+                <if test="item.failReason != null">fail_reason = #{item.failReason,jdbcType=VARCHAR},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

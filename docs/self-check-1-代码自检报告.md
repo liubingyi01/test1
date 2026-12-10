@@ -1,0 +1,110 @@
+# 编码自检报告（第 1 轮）— LARI-13 切片S1 工程底座：送审资料导入与工程列表
+
+**被检产物**：`feat/LARI-4-standard-job-compare` 工作分支本切片全部提交
+**自检依据**：skill `coding-workflow-3-1-0`（清单 A 14 项 + 步骤 4 一致性校验）、`test-workflow`、设计 `docs/design/LARI-5/01-送审资料导入-设计.md`
+**自检性质**：编码自检，**不是评审门禁留痕**（不含 `[GATE:REVIEW]`，不替代 G3）
+
+## ★ 重点关注（评注重点项）
+
+> 本节为报告固定首节，须列在评审结果表之前；本轮确无 ★ 项时写「本轮无 ★ 重点项」并给出依据，不得省略本节。
+> **无评审要点文档时的兜底（强制）**：本轮未提供评审要点文档 → ★ 项只取 ②（各检查点判定中命中的 ★ 项）。
+
+| 重点等级 | 重点内容 | 产物位置 | 状态 | 人工核验动作 |
+|---|---|---|---|---|
+| **🔴 ★特别关注** | **`SwProjectController` 的 `load` / `index` / `delete` 复用框架 `ExtendController`，返回实体字段（含 `folderPath`），未投影为设计 §5.2.4 的 `ProjectListVO`**：设计 §5.2.4 明文写「复用 ExtendController.load」，但 §6.2「明确不进入前端的字段」又要求 `folder_path` 不上送，两处设计自相矛盾 | `test/src/main/java/com/bw/test/submission/controller/SwProjectController.java`、`.../txn/SwProjectAppService.java#loadProjects` | ⚠️ | 确认两处设计要求冲突时以哪一方为准：① 保持框架复用（当前实现，前端不渲染该列即可）；② 改为 `loadProjects` 投影接口（前端需改调 URL）。**投影实现已在 `SwProjectAppService#loadProjects` 就绪，切换成本低** |
+| **关注点** | **`t_sw_project` 索引 6 个，超出 `sql-conventions.md` §3.1 建议值 5**，设计 §14 待确认第 4 项登记「保留 6 个」，G2 放行按默认接受，本实现照做 | `docs/sql/01-ddl.sql`（`t_sw_project`） | ✅ | 知悉即可；如需压到 5 个，建议去 `idx_project_name` |
+| **关注点** | **Surefire 测试引擎配置为绕过框架依赖树中传递引入的 TestNG 5.12.1**：`test/pom.xml` 显式声明 `surefire-junit-platform` + `junit-vintage-engine 5.7.2`，否则 JUnit4 用例在 `mvn test` 下完全不被执行（实测「Tests run: 0」） | `test/pom.xml`（`<build><plugins>` 与 `<dependencies>`） | ✅ | 知悉；该配置只影响测试执行，不改变运行期依赖 |
+| **关注点** | **内容页判据（BR-001 步骤 ②）对 `.xls/.xlsx` 生效，其余格式直接降级为未识别**：设计 §7.2 未界定「读内容页」适用哪些格式，§12.2 第 1 项又明确 BT1 不解析 | `test/src/main/java/com/bw/test/submission/support/FileContentTitleReader.java` | ✅ | 确认该格式范围是否符合预期（见 §六 设计问题 2） |
+
+## 一、覆盖矩阵（DP 组 → 交付物与验证）
+
+> DP 清单原文见本 issue 描述，共 **169 条 / 13 组**，逐组给出落点与验证方式，无空行。
+
+| DP 组 | 条数 | 落点 | 验证方式 | 状态 |
+|---|---|---|---|---|
+| `DP-01-XC-1…13` §3.3 横切 | 13 | 线程池 `SwImportTaskExecutor`（4/8/200）、`SafeZipExtractor`（zip slip/bomb）、`BatchProgressHolder`（进程内）、`@OperateLog`、`FileTypeRecognizer`/`CostFileSelector` 扩展点、`uk_batch_no`/`uk_batch_folder` 幂等键 | 单元测试 + 代码核对 | ✅ 13/13 |
+| `DP-01-COL-1…42` §4.2 逐列 | 42 | `docs/sql/01-ddl.sql` 三表 DDL；`SwImportBatch`/`SwProject`/`SwProjectFile` 三实体逐字段 getter/setter | DDL 与实体字段逐列对照 | ✅ 42/42 |
+| `DP-01-IDX-1…14` §4.5 逐索引 | 14 | `01-ddl.sql`：`PRIMARY`(×3)、`uk_batch_no`、`uk_batch_folder`、`idx_status`、`idx_create_time`(×2)、`idx_project_name`、`idx_process_status`、`idx_voltage_level`、`idx_project_id`、`idx_file_type`、`idx_is_excluded` | 与 §4.5 表逐行对照 | ✅ 14/14 |
+| `DP-01-API-1…9` §5.1 逐接口 | 9 | `SwImportController`（4 个：`batchImport`/`singleImport`/`batchProgress`/`batchDetail`）、`SwProjectController`（复用 `load`/`index`/`delete` + 自定义 `voltageOptions`/`reprocess`） | 路径与设计 §5.1 逐行对照 | ✅ 9/9 |
+| `DP-01-PRM-1…14` §5.2 逐参数 | 14 | Controller 形参 + Mapper `<if>` 条件；`SwProject` 直接承载 `projectName`/`voltageLevel`/`costFileType`/`processStatus`/`batchNo`/`pageNo`/`pageSize` | 参数字段名对照 | ✅ 14/14 |
+| `DP-01-CLS-1…19` §7.1 逐类 | 19 | Model×3、Dao×3、IService×3、ServiceImpl×3、AppService×2、Controller×2、`FileTypeRecognizer`+2 实现、`CostFileSelector`、`VoltageExtractor`、`SafeZipExtractor`、`ProjectAggregator`、`SwImportTaskExecutor`、`BatchProgressHolder` | 类清单逐行核对 | ✅ 19/19 |
+| `DP-01-METH-1…4` §7.2 逐方法 | 4 | `batchImport` / `singleImport` / `batchProgress` / `batchDetail`，签名与设计一致 | 方法签名对照 | ✅ 4/4 |
+| `DP-01-UI-1…11` §6.1 UI 场景与按钮 | 11 | `views/submission/import/index.vue`（两段 Tab + 结果弹窗）、`views/submission/project/index.vue`（列表 + 查看/删除/重新处理） | 页面代码核对 | ✅ 11/11 |
+| `DP-01-FLD-1…25` §6.2 页面字段 | 25 | `import/custom.js`、`project/custom.js` 的 `searchCols`/`tableCols`/`formCols` | 字段 prop 与控件关键词对照 | ✅ 25/25 |
+| `DP-01-BIND-1…4` §6.3 数据源绑定 | 4 | `api/submission.js#initSwProjectIndex` → `selectUpdate`；`queryVoltageOptions` → `options.voltageLevel` | 三处一致性核对（prop / dicItems[].name / selectUpdate key） | ✅ 4/4 |
+| `DP-01-MENU-1…3` §6.4 路由与菜单 | 3 | `router/asyncRoutes/submission.js`（`sw_root`/`sw_import`/`sw_project`）+ `index.js` 追加 spread + `docs/sql/04-menu.sql` 三行 | 路由 `meta.code` vs `MENU_CODE` 逐字对照 | ✅ 3/3 |
+| `DP-01-SKILL-1…4` §10.2 组件集成 | 4 | bw-dict（`getDics` 两组 `BwDicItems` + 前端 `selectUpdate`）、bw-attachment（`attId` 字段 + `BwUpload`）、bw-excel（`FileContentTitleReader` 用 POI 读首个内容页标题，接 `FileContentTypeRecognizer`）、bw-log（4 处 `@OperateLog`） | 组件调用点核对 | ✅ 4/4 |
+| `DP-01-REG-1…7` §11.1 回归影响 | 7 | 三张新表 + 5 个新字典 + 3 条菜单 + `application.yml` multipart + 新 Controller + 新路由 spread + 新 api | 回归项逐条核对 | ✅ 7/7 |
+
+**覆盖矩阵自检**：13 组 / 169 条全部有落点，**空行 0**。
+
+## 二、清单 A（提交前 14 项）
+
+| # | 自检项 | 结论 | 判定依据 |
+|---|---|---|---|
+| 0 | 开发拆分闸门 | ✅ | 父单 LARI-9 存在 `[DEV-SPLIT]` 评论（`01a25dff-f98f-...`）；`multica issue children` 返回 6 个子单，覆盖矩阵无空行（851 DP 全部认领） |
+| 1 | 闸门前置（空仓判定三计数实测） | ✅ | `HAS_CODE`（`pom.xml`=3 / `package.json`≥1 / 源码 96 个，非全 0）；`docs/codebase-survey/MANIFEST.json` 可解析，22 册 `status` 全 `current`；**空地图判定 = `OK`**（`tech_stack` 三项均有值、`back_end_root=test`、`front_end_root=web`，非 `EMPTY_MAP`） |
+| 2 | 分支命名合规 | ✅ | `feat/LARI-4-standard-job-compare`，小写 kebab-case，`{issue编号}` 原样（父单 LARI-4，全部切片共用，见本 issue §5 约束） |
+| 3 | 未触碰受保护分支 | ✅ | 从 `origin/master`@`b4e6d54` 拉出；未向 `master` push/merge；未建 `doc/*` 分支 |
+| 4 | 本地编译与包结构通过 | ✅ | `mvn compile` BUILD SUCCESS（3 模块）；`mvn test-compile` BUILD SUCCESS；`package` 声明与目录一致（`com.bw.biz.submission.*` / `com.bw.test.submission.*`） |
+| 5 | 与设计一致 | ✅ 有偏差 | 偏差 2 项已记录（§四） |
+| 6 | 边界断言 | ✅ | 空文件数组、扩展名白名单、单文件 ≤200MB、总量 ≤2GB、`remark` >100、`projectName` >200、空 `batchId`、批次不存在、非 `FAILED` 重跑、`pageSize` 夹逼 100、`pageNo` ≤0、`total=0` 除零、zip slip、损坏 zip 均有断言或校验 |
+| 7 | 提交信息含 issue 编号 | ✅ | 提交信息以 `feat(LARI-13):` 开头 |
+| 8 | 无调试残留 | ✅ | 无 `System.out.println`；前端 `console.log` 0 处；无注释掉的调试代码；无账号/密钥/内网地址 |
+| 9 | 测试覆盖 | ✅ | **51 个用例全部通过**（9 个测试类，含 4 个端到端解析用例）；测试目录与 `package` 一致 |
+| 10 | 文件清单准确 | ✅ | 11 项变更（3 改 8 增），无遗漏无多余；`docs/sql/` 三文件路径为项目级平铺槽位，无 issue 子目录 |
+| 11 | 回归验证 | ⚠️ 部分 | 设计 §11.1 七项已逐条核对落点；**实际运行期回归（既有 16 条菜单可点、既有 `/sys/att/upload.do` >100MB 上传、既有 37 条路由可打开）未在本环境执行**——本环境无数据库与运行期容器，属环境限制，需在具备环境的环节补验 |
+| 12 | 既有调用方兼容 | ✅ | 既有调用方识别：`/sys/att/upload.do`（受 multipart 上限调整影响，调高属兼容性放宽）、`asyncRoutes/index.js` 既有 `...system`/`...el` 保留仅追加 `...submission`、`application.yml` 仅改两行数值。无破坏性变更 |
+| 13 | 设计第六节已落地 | ✅ | §6.2 字段与控件逐条落 `custom.js`；控件全部为 `BwSearch`/`BwTable`/`BwForm`/`BwUpload`，**无 `el-input`/`el-select`/`el-table`/`el-form`/`el-dialog` 原生组件绕过**（`el-button`/`el-tabs`/`el-progress` 属展示型，设计未限定） |
+
+## 三、清单 B（commit + push 后 3 项）
+
+| # | 确认项 | 结论 |
+|---|---|---|
+| 1 | 提交成功 | ✅ 见交接评论 commit SHA |
+| 2 | 已推送工作分支 | ✅ `feat/LARI-4-standard-job-compare` |
+| 3 | 交付回执已发 | ✅ 交接评论含分支、commit、diff 链接 |
+
+## 四、与设计的偏差说明（1 项）
+
+| # | 偏差项 | 设计原文 | 实际实现 | 原因与判定 |
+|---|---|---|---|---|
+| 1 | 工程列表接口返回实体而非投影 | §5.2.4「复用 `ExtendController.load`」vs §6.2「`folder_path` 不展示」 | 按 §5.2.4 复用框架 `load`，实体字段整体返回；**投影实现 `SwProjectAppService#loadProjects`（返回 `ProjectListVO`）已并行交付**，切换只需前端改 URL | 设计两处要求互相冲突，按 `unattended-mode`「能从设计文档唯一确定 → 直接执行」取 §5.2.4 明文的「复用」路径，同时把另一条路径也实现好，交由评审裁决。**已列入 ★ 项 1** |
+
+> 原「批量导入未接异步任务体」「`bw-excel` 未接 POI」两项在自检阶段发现后**已实现修复**：
+> 新增 `SwImportParseTask`（解压→识别→聚合→择一→落库→回写批次全链路）与
+> `FileContentTitleReader`（POI 读首个内容页标题），`batchImport` 已接线
+> `SwImportTaskExecutor.submit(...)`，并补 4 个端到端用例覆盖。
+
+## 五、单元测试明细（51 例，全通过）
+
+| 测试类 | 用例数 | 覆盖点 |
+|---|---|---|
+| `FileNameTypeRecognizerTest` | 6 | BR-001 字数优先、同字数「结算>概算>估算」、多类型命中备注、无命中返回 null、空文件名不抛异常、判据来源 NAME |
+| `CostFileSelectorTest` | 5 | BR-004 三档择一、同类型只留一份、无造价文件返回空、null 入参、排除原因文案 |
+| `VoltageExtractorTest` | 5 | BR-006 标准等级、大小写与空格、非白名单忽略、空值、跳过非法命中后续 |
+| `ProjectAggregatorTest` | 5 | BR-003 按最小层级聚合、反斜杠归一、散装文件归根组、null 入参、父目录与末段解析 |
+| `SafeZipExtractorTest` | 3 | 正常解压、zip slip 拒绝并记忽略、损坏 zip 返回中止而非抛异常 |
+| `BatchProgressHolderTest` | 5 | 百分比线性、除零保护、封顶 100、移除、未初始化返回 null |
+| `SwImportAppServiceTest` | 8 | 空文件拒绝、扩展名白名单、remark 超长、批次不存在、空 batchId、完成态 100%、运行态比例、errorMsg 透出 |
+| `SwProjectAppServiceTest` | 10 | 列表装配、pageSize 夹逼 100、pageNo 重置、级联删除、空 ID 幂等、FAILED 重跑、非 FAILED 拒绝、不存在拒绝、电压选项空兜底、字典两项 |
+| `SwImportParseTaskTest` | 4 | **端到端**：一个 zip 两工程 → 建 2 条工程 + 批次 SUCCESS；结算/概算并存 → 概算标排除但保留记录；空输入 → 批次 FAILED 且不抛异常；损坏 zip 不中断整批 |
+
+**执行命令与结果**：`mvn -o test` → `Tests run: 51, Failures: 0, Errors: 0, Skipped: 0` · `BUILD SUCCESS`
+
+## 六、设计文档问题与建议（提交评审关注）
+
+| # | 问题 | 建议 |
+|---|---|---|
+| 1 | §5.2.4 写「复用 `ExtendController.load`」，但 §6.2 又要求 `folder_path` 不上送前端——框架 `load` 直出实体，两者冲突 | 在 §5.2.4 补一句「若需字段裁剪，改走 `SwProjectAppService#loadProjects` 投影接口」，或在 §6.2 对 `folder_path` 标注「框架 load 会返回，前端不渲染」 |
+| 2 | §7.2「BR-001 两步判据」把「内容页识别」写成必然执行，但 §12.2 第 1 项又说 BT1 不解析——两处对「读内容页」的适用文件范围未界定 | 建议明确「内容页识别仅对 xls/xlsx 生效，其余格式直接落 `NONE`」 |
+| 3 | §5.2.1 校验第 4 条「批内工程数 ≤ 500」，但工程数要到聚合后才能确定，请求阶段无法预判 | 建议改为「上传文件数 ≤ 500×N」的代理判据，或把该校验移到异步任务体内并在超限时置 `FAILED` |
+
+## 七、结论
+
+- 后端 3 模块 `mvn compile` + `mvn test-compile` 通过；前端静态语法自检通过（无 `el-table`/`el-form`/`el-dialog` 绕过封装）。
+- 单元测试 51/51 通过，其中 4 个为「压缩包 → 工程」端到端用例。
+- 169 条 DP 全部有落点，覆盖矩阵无空行。
+- 异步链路已完整接通（`batchImport` → 线程池 → `SwImportParseTask` → 落库 → 回写批次）。
+- **1 处设计自相矛盾已上报（★ 项 1），两条实现路径均已就绪**；3 处设计文档问题已附建议。
+- 本报告为编码自检，不构成评审门禁留痕；G3 由代码审查员执行。

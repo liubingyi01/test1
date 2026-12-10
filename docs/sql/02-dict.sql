@@ -1,0 +1,61 @@
+-- =====================================================================
+-- 数据字典初始化 SQL（项目级固定槽位，追加型）
+-- 设计依据：docs/design/LARI-5/01-送审资料导入-设计.md §4.3
+-- 只写入 t_dict_info / t_dict_code；写法幂等（先按 dict_eng 删后插）
+-- =====================================================================
+
+-- ===== 变更记录 =====
+-- v1 | 2026-12-10 | LARI-13 | 新增 SW_IMPORT_TYPE / SW_BATCH_STATUS / SW_COST_FILE_TYPE / SW_PROJECT_STATUS / SW_FILE_TYPE 五个字典（Slice S1）
+-- ===================
+
+-- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
+DELETE FROM t_dict_code WHERE dict_id IN (
+    SELECT dict_id FROM t_dict_info
+    WHERE dict_eng IN ('SW_IMPORT_TYPE', 'SW_BATCH_STATUS', 'SW_COST_FILE_TYPE', 'SW_PROJECT_STATUS', 'SW_FILE_TYPE')
+);
+DELETE FROM t_dict_info
+WHERE dict_eng IN ('SW_IMPORT_TYPE', 'SW_BATCH_STATUS', 'SW_COST_FILE_TYPE', 'SW_PROJECT_STATUS', 'SW_FILE_TYPE');
+
+-- 1) 导入类型
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000imt', 'SW_IMPORT_TYPE', '送审导入类型', '1', '送审资料导入：批量/单工程');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000imt1', 'sw0000000000000000000000000000imt', 'BATCH',  '批量导入', 'SW_IMPORT_TYPE', 1, NULL, NULL),
+ ('sw00000000000000000000000000imt2', 'sw0000000000000000000000000000imt', 'SINGLE', '单工程导入','SW_IMPORT_TYPE', 2, NULL, NULL);
+
+-- 2) 批次状态
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000bst', 'SW_BATCH_STATUS', '导入批次状态', '1', '送审资料导入批次状态');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000bst1', 'sw0000000000000000000000000000bst', 'RUNNING', '处理中',     'SW_BATCH_STATUS', 1, NULL, NULL),
+ ('sw00000000000000000000000000bst2', 'sw0000000000000000000000000000bst', 'SUCCESS', '成功',       'SW_BATCH_STATUS', 2, NULL, NULL),
+ ('sw00000000000000000000000000bst3', 'sw0000000000000000000000000000bst', 'PARTIAL', '部分成功',   'SW_BATCH_STATUS', 3, NULL, NULL),
+ ('sw00000000000000000000000000bst4', 'sw0000000000000000000000000000bst', 'FAILED',  '失败',       'SW_BATCH_STATUS', 4, NULL, NULL);
+
+-- 3) 造价文件类型
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000cft', 'SW_COST_FILE_TYPE', '造价文件类型', '1', '送审资料导入：估算/概算/结算');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000cft1', 'sw0000000000000000000000000000cft', 'BUDGET',     '概算', 'SW_COST_FILE_TYPE', 1, NULL, NULL),
+ ('sw00000000000000000000000000cft2', 'sw0000000000000000000000000000cft', 'SETTLEMENT', '结算', 'SW_COST_FILE_TYPE', 2, NULL, NULL),
+ ('sw00000000000000000000000000cft3', 'sw0000000000000000000000000000cft', 'ESTIMATE',   '估算', 'SW_COST_FILE_TYPE', 3, NULL, NULL);
+
+-- 4) 工程处理状态
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000pst', 'SW_PROJECT_STATUS', '工程处理状态', '1', '送审工程处理状态');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000pst1', 'sw0000000000000000000000000000pst', 'PENDING', '待处理', 'SW_PROJECT_STATUS', 1, NULL, NULL),
+ ('sw00000000000000000000000000pst2', 'sw0000000000000000000000000000pst', 'RUNNING', '处理中', 'SW_PROJECT_STATUS', 2, NULL, NULL),
+ ('sw00000000000000000000000000pst3', 'sw0000000000000000000000000000pst', 'DONE',    '已完成', 'SW_PROJECT_STATUS', 3, NULL, NULL),
+ ('sw00000000000000000000000000pst4', 'sw0000000000000000000000000000pst', 'FAILED',  '失败',   'SW_PROJECT_STATUS', 4, NULL, NULL);
+
+-- 5) 送审文件类型
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000ftp', 'SW_FILE_TYPE', '送审文件类型', '1', '送审资料导入：文件类型识别结果');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000ftx1', 'sw0000000000000000000000000000ftp', 'ESTIMATE',    '估算书',         'SW_FILE_TYPE', 1, NULL, NULL),
+ ('sw00000000000000000000000000ftx2', 'sw0000000000000000000000000000ftp', 'BUDGET',      '概算书',         'SW_FILE_TYPE', 2, NULL, NULL),
+ ('sw00000000000000000000000000ftx3', 'sw0000000000000000000000000000ftp', 'SETTLEMENT',  '结算书',         'SW_FILE_TYPE', 3, NULL, NULL),
+ ('sw00000000000000000000000000ftx4', 'sw0000000000000000000000000000ftp', 'PROPOSAL',    '项目建议书',     'SW_FILE_TYPE', 4, NULL, NULL),
+ ('sw00000000000000000000000000ftx5', 'sw0000000000000000000000000000ftp', 'FEASIBILITY', '可行性研究报告', 'SW_FILE_TYPE', 5, NULL, NULL),
+ ('sw00000000000000000000000000ftx6', 'sw0000000000000000000000000000ftp', 'OTHER',       '其他/未识别',    'SW_FILE_TYPE', 6, NULL, NULL);

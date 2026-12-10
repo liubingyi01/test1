@@ -1,0 +1,35 @@
+-- =====================================================================
+-- 菜单 SQL（项目级固定槽位，追加型：只追加自己的菜单行）
+-- 设计依据：docs/design/LARI-5/01-送审资料导入-设计.md §6.4
+-- 表结构：t_base_menu（见 test/src/main/resources/META-INF/initsql/bw_test_m.sql:270-289）
+-- 本段独占：业务根菜单 sw_root（PARENT_ID='0'）+ sw_import / sw_project 两行子菜单
+-- 写法幂等：按 MENU_CODE 先删后插
+-- =====================================================================
+
+-- ===== 变更记录 =====
+-- v1 | 2026-12-10 | LARI-13 | 新增 3 条 t_base_menu：sw_root（根）+ sw_import + sw_project（Slice S1）
+-- ===================
+
+-- 幂等清理：先删本切片负责的 3 条菜单（按 MENU_CODE，含唯一索引保护）
+DELETE FROM t_base_role_menu WHERE MENU_ID IN (
+    SELECT MENU_ID FROM t_base_menu WHERE MENU_CODE IN ('sw_root', 'sw_import', 'sw_project')
+);
+DELETE FROM t_base_menu WHERE MENU_CODE IN ('sw_import', 'sw_project', 'sw_root');
+
+-- 1) 业务根菜单（一级目录，PARENT_ID='0'）
+INSERT INTO `t_base_menu`
+    (`MENU_ID`, `MENU_CODE`, `MENU_NAME`, `URL`, `MENU_ORDER`, `STATUS`, `MENU_TYPE`, `MENU_ICON`,
+     `CREATE_TIME`, `DISPLAY_FLAG`, `HIERARCHY`, `UPDATE_TIME`, `ORG`, `RESOURCE_TYPE`, `CREATOR_ID`, `PARENT_ID`)
+VALUES
+    ('sw0000000000000000000000000000root', 'sw_root', '标准作业对比', '/submission', 900, '1', 0, 'el-icon-s-data',
+     '2026-12-10', '1', '1', '2026-12-10', '10', '00', NULL, '0');
+
+-- 2) 二级菜单：送审资料导入 / 工程列表（PARENT_ID 指向 sw_root 的 MENU_ID）
+INSERT INTO `t_base_menu`
+    (`MENU_ID`, `MENU_CODE`, `MENU_NAME`, `URL`, `MENU_ORDER`, `STATUS`, `MENU_TYPE`, `MENU_ICON`,
+     `CREATE_TIME`, `DISPLAY_FLAG`, `HIERARCHY`, `UPDATE_TIME`, `ORG`, `RESOURCE_TYPE`, `CREATOR_ID`, `PARENT_ID`)
+VALUES
+    ('sw00000000000000000000000000import', 'sw_import', '送审资料导入', '/submission/import', 901, '1', 0, 'el-icon-upload2',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root'),
+    ('sw00000000000000000000000000project', 'sw_project', '工程列表', '/submission/project', 902, '1', 0, 'el-icon-document',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');

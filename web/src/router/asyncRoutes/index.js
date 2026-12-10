@@ -3,9 +3,11 @@
  */ 
 import el from './el'
 import system from './system'
+import submission from './submission'
 const asyncRoutes = [ 
    ...system,
-   ...el
+   ...el,
+   ...submission
 ]
  
 export default asyncRoutes
