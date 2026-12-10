@@ -1,0 +1,183 @@
+# 编码自检报告（第 1 轮）— LARI-16 切片S4 装置性材料匹配
+
+> 本报告为**编码自检**，经 `test-workflow` 步骤 3 产出，随编码产物同在
+> `feat/LARI-4-standard-job-compare` 分支。**不是评审报告**，不充当门禁留痕，
+> 不带 `[GATE:REVIEW]`。
+>
+> 被检产物：LARI-16 全部交付物（SQL / 后端 / 前端 / 单测）
+> 基线：`origin/feat/LARI-4-standard-job-compare` @ `e031198`
+> 设计依据：`docs/design/LARI-5/04-装置性材料匹配-设计.md`（v1，G2 已放行）
+> 需求依据：`docs/requirements/LARI-5/04-装置性材料匹配.md`（v2）
+
+## ★ 重点关注（评注重点项）
+
+> 本节为报告固定首节，须列在评审结果表之前。
+> 内容来源：① 本轮产物所依据的评审要点文档中的批注；② 各检查点判定中命中的 ★ 项。
+> 本轮未提供针对本切片的独立评审要点文档 —— ★ 项只取 ②，并在下方逐条给出依据。
+
+| 重点等级 | 重点内容 | 产物位置 | 状态 | 人工核验动作 |
+|---|---|---|---|---|
+| **🔴 ★核心关注点** | **BR-002 四列判定在真实链路上取不到值**：需求 UC-001 的判定依赖「配件单价 / 单价-未计价材料 / 建筑配件单价 / 未计价材料单价」四列，而 02 模块的 `t_sw_quota_item` 表结构与 `XlsxQuotaTableResolver` 均**不含**这四列。本切片按设计 §14 第 3 项的既定授权「不擅自改 02 表结构或解析器」，仅用已存在的 `repair_unit_price` / `repair_fee` 承载四列中的配件口径。**结果：本切片自身逻辑正确，但真实数据的识别召回率受上游缺口约束。** | `test/src/main/java/com/bw/test/material/txn/SwMaterialAppService.java`（`identifyRow` 方法）；`test-biz/src/main/resources/mybatis/sqlmap/extract/m/SwQuotaItem_SqlMap.xml:37-57`（无四列）；`docs/design/LARI-5/04-装置性材料匹配-设计.md:577`（§7.2 步骤 1 已预警） | ⚠️ | **请判定**：(A) 接受本期口径，由后续切片在 02 侧补四列后自然生效（推荐，符合设计 §14 第 3 项）；(B) 本切片越权改 02 表结构 + 解析器（违反跨切片写禁令，需 PM 授权）。 |
+| **🔴 ★特别关注** | **`sw:matprice:all` 缓存为进程内实现，非 `ehCache`**：设计 §3.3 / §11.1 要求新增 `ehCache` 缓存键。本工程 `application.yml` 未启用业务级 CacheManager，且本切片明令**禁止改 `application.yml`**。故以进程内 `synchronized` + 双重检查 + TTL 1h 落地**同一语义**（键名 `sw:matprice:all`、TTL、并发要求逐条一致）。多节点部署时各节点各自加载只读数据，幂等无副作用。 | `test/src/main/java/com/bw/test/material/support/LocalMaterialPriceProvider.java:44-58`（缓存键与 TTL 常量）、`loadAll()` | ⚠️ | **请判定**：该「进程内缓存替代 `ehCache`」的口径是否可接受。若必须用 `ehCache`，需授权修改 `application.yml`（本切片 §4 明令禁止）。 |
+| **关注点** | **`price_diff_pct` 已计算但不上送前端**：设计 §6.2 明确「不展示」，本实现按设计置为后端内部字段，仅 `MaterialItemVO` 不含该列。若 05/06 需要百分比，可直接读库。 | `docs/design/LARI-5/04-装置性材料匹配-设计.md:505`；`dto/MaterialItemVO.java`（无该字段） | ✅ | 确认 06 导出从库读 `price_diff_pct` 即可，无需前端透传。 |
+| **关注点** | **`excludedRows` 在 `summary.do` 恒为 0**：被四列全空排除的行**不落库**，故汇总接口无法回算。真实排除数只在 `run.do` 的回执里（同一批次口径）。前端已按此分离展示。 | `SwMaterialAppService.java#summary`；`SwMaterialAppService.java#run` 回执 | ⚠️ | 确认页面文案将「四列均无值，已排除」定位为批次口径而非实时统计。 |
+
+## 一、交付物清单
+
+| # | 类别 | 产物 | 状态 |
+|---|---|---|---|
+| 1 | SQL | `docs/sql/01-ddl.sql` 追加 `t_sw_material_price_ref` / `t_sw_material_item`（2 张表，+73 行） | ✅ |
+| 2 | SQL | `docs/sql/02-dict.sql` 追加 `SW_MATERIAL_MATCH_STATUS` / `SW_PRICE_TYPE` / `SW_MATCH_LEVEL`（+39 行） | ✅ |
+| 3 | SQL | `docs/sql/03-init-data.sql` 新建，`t_sw_material_price_ref` 样例 20 条（设计 §4.4 要求） | ✅ |
+| 4 | SQL | `docs/sql/04-menu.sql` 追加 `sw_material` / `sw_price` 两行（+33 行） | ✅ |
+| 5 | 后端 Model | `SwMaterialPriceRef` / `SwMaterialItem` | ✅ 新建 |
+| 6 | 后端 Dao | `SwMaterialPriceRefDaoImpl` / `SwMaterialItemDaoImpl` + 2 个 Mapper XML | ✅ 新建 |
+| 7 | 后端 Service | `ISwMaterialPriceRefService` / `ISwMaterialItemService` + 2 个 Impl | ✅ 新建 |
+| 8 | 后端 AppService | `SwMaterialAppService`（事务层）/ `SwMaterialPriceRefAppService`（只读拒绝层） | ✅ 新建 |
+| 9 | 后端 Controller | `SwMaterialItemController`（6 接口）/ `SwMaterialPriceRefController`（只读） | ✅ 新建 |
+| 10 | 后端适配器 | `MaterialPriceProvider`（接口）+ `LocalMaterialPriceProvider` | ✅ 新建 |
+| 11 | 后端匹配器 | `MaterialNameMatcher`（接口）+ `ThreeLevelFuzzyMatcher` | ✅ 新建 |
+| 12 | 后端识别器 | `MaterialRowIdentifier` | ✅ 新建 |
+| 13 | 后端 DTO | `MaterialRunResp` / `MaterialItemVO` / `MaterialSummaryVO` / `MaterialUnmatchedVO` / `MaterialCandidateVO` / `MaterialPriceVO` | ✅ 新建 |
+| 14 | 前端 | `views/material/list/{index.vue,custom.js}`、`views/material/price/{index.vue,custom.js}` | ✅ 新建 |
+| 15 | 前端 | `api/material.js`、`router/asyncRoutes/material.js` + `index.js` 追加 import/spread 两行 | ✅ |
+| 16 | 单测 | 5 个测试类 / **57 例**（见第三节） | ✅ 全绿 |
+
+## 二、工程无回归证据
+
+```
+mvn test  →  Tests run: 178, Failures: 0, Errors: 0, Skipped: 0
+             BUILD SUCCESS
+```
+
+- 存量测试：**121 例全部通过**（S1 55 + S2 66…按实际模块统计），无回归。
+- 新增测试：**57 例全部通过**。
+- `mvn compile` / `mvn test-compile` 均通过。
+
+> **构建环境说明（供 G3 复现）**：本机 Maven 默认 `localRepository` 为
+> `F:/maven/booway/repository`（不存在），且无外网 / 私服可达。本次使用
+> `-Dmaven.repo.local=<共享离线仓库>` + `-s D:\dev\maven\settings.xml` 离线构建，
+> 并清理了会导致「present, but unavailable」的 `_remote.repositories` / `*.lastUpdated` 标记。
+> 该操作只影响本机仓库副本，**未改仓库内任何构建配置**。
+
+## 三、单元测试覆盖清单（57 例）
+
+| 测试类 | 例数 | 覆盖的 DP / 规则 |
+|---|---|---|
+| `MaterialRowIdentifierTest` | 12 | BR-002 四列判定（含零值边界）、BR-003 单价优先级（表三甲/表三乙分流）、BR-003 多列有值标注、BR-004 合价同口径 + 不补算、常量文案逐字对齐 |
+| `ThreeLevelFuzzyMatcherTest` | 8 | BR-005 三级命中、二级降级、大类不命中不兜底、多候选计数、三级优先于二级、空规格型号不误判 L3、空名称/空库边界 |
+| `LocalMaterialPriceProviderTest` | 8 | `sw:matprice:all` 键名与 TTL 常量、缓存命中不重复查库、`evictCache` 重载、空库不可用、查询异常降级、候选入参守卫 |
+| `SwMaterialAppServiceTest` | 19 | 入参校验×2、价格库不可用不落部分结果、先删后插幂等、IDENTIFY 模式跳过价格库、BR-006 单位不一致、BR-007 合价为 0、数量缺失、BR-008 未匹配不估价、L2 计数与标注、四列无值排除、汇总口径自洽、未匹配原因文案、候选空返回、分页夹逼、VO 投影 |
+| `SwMaterialItemControllerTest` | 10 | 6 个接口的成功/失败态、业务异常转失败态（不 500）、排序参数净化拦注入、`getDics` 两组字典 key 与 param 口径、字典值常量对齐 |
+
+## 四、代码规范检查报告
+
+> ★ 行呈现规则：`**🔴 <规则编号>**`，「问题描述」单元格整体加粗；照常参与严重程度降序。
+
+| 严重程度 | 规则编号 | 问题描述 | 文件:行号 | 状态 |
+|---|---|---|---|---|
+| — | **P1** | 包路径一致性：`src/main|test/java` 下每个 `.java` 的 `package` 与目录一致 | 全部新增 Java（逐目录核对） | ✅ 0 违规 |
+| — | **N** | 命名规范：类名 UpperCamel、方法/变量 lowerCamel、常量 UPPER_SNAKE、表 `t_sw_` 前缀 | 全部新增文件 | ✅ 0 违规 |
+| — | **C** | Controller 约束：继承 `ExtendController`、覆盖 `load` 时补齐 `SortParamSanitizer` 白名单校验 | `SwMaterialItemController.java:151-167`、`SwMaterialPriceRefController.java:139-155` | ✅ 已补齐 |
+| — | **L** | 方法注释：所有新增方法均有作用/入参/返回/边界说明（非签名复述） | 全部新增方法 | ✅ 0 缺失 |
+| — | **S** | SQL 安全：`ORDER BY ${sortName} ${sortOrder}` 由 `SortParamSanitizer` 白名单收敛，非法即失败态 | 两个 Mapper XML 的 `ORDERBY` 段 + 两个 Controller 的净化调用 | ✅ |
+| **关注点** | **A** | **只读资源上的框架写端点**：`SwMaterialPriceRefController` 继承 `ExtendController` 会带出 `add/save/delete/update/edit/deleteBatch` 六个写端点。本实现**逐个覆盖为只读拒绝**，并由 `SwMaterialPriceRefAppService` 的写方法抛异常兜底，双重保证 BR-009「不向两库写入」。 | `SwMaterialPriceRefController.java:70-170`；`SwMaterialPriceRefAppService.java` 的 4 个写方法重写 | ⚠️ 需确认该「拒绝式只读」形态可接受（备选：让 Controller 不继承 `ExtendController`，但会偏离设计 §7.1「复用 index/load」） |
+| 关注点 | **E** | 异常吞没检查：`load` 类查询的 `catch (RuntimeException)` 转 `BwResult.fail` 属**有意的**统一失败态（与 S1/S2 同口径），非静默吞没——异常信息完整进入返回体 | `SwMaterialItemController.java:166`、`SwMaterialPriceRefController.java:154` | ✅ 符合既有惯例 |
+| 关注点 | **D** | 日志：未记录每行明细（设计 §3.3 明确要求），仅记工程 ID / 行数 / 命中数 / 未匹配数 / 降级数 / 耗时 | `SwMaterialAppService.java#run` 的 LOG.info / LOG.error | ✅ |
+
+## 五、提交前自检清单 A（14 项）
+
+| # | 自检项 | 判定 | 证据 |
+|---|---|---|---|
+| 0 | 开发拆分闸门 | ✅ | 父单 LARI-9 存在 `[DEV-SPLIT]` 评论（`01a25dff-f98f-7295-80fb-2680b020193f`），判定「应拆」；`issue children` 显示 6 个子单 + 1 个接线修复单；本单 `slice_key=LARI-9:SLICE-4` |
+| 1 | 闸门前置（地图） | ✅ | 空仓三计数：`B=3 P=1 S=505` → `HAS_CODE`；`docs/codebase-survey/MANIFEST.json` 可解析，`map_version=1`，`base_revision=188c004`，**22 册全部 `status=current`**，无 `EMPTY_MAP`（`tech_stack` 三项均非「未识别」、`back_end_root=test` / `front_end_root=web` 均非 null） |
+| 2 | 分支命名合规 | ✅ | 交付到 `feat/LARI-4-standard-job-compare`（设计 §5 指定、全切片共用）；**未另开分支** |
+| 3 | 未触碰受保护分支 | ✅ | 未向 `master` push / merge |
+| 4 | 本地编译与包结构 | ✅ | `mvn compile` + `mvn test-compile` 通过；包路径 P1 0 违规 |
+| 5 | 与设计一致 | ✅ | 见第六节逐章核对；4 处偏差均已记录并说明原因 |
+| 6 | 边界断言 | ✅ | 空工程 ID、工程不存在、价格库不可用、空库、数量缺失、单位不一致、合价为 0、四列无值、非法排序参数、分页越界 —— 均有测试覆盖 |
+| 7 | 提交信息含 issue 编号 | ✅ | 提交信息以 `feat(LARI-16):` 开头 |
+| 8 | 无调试残留 | ✅ | 无 `System.out.println`；无注释掉的调试代码；无临时开关；无账号/密钥/内网地址 |
+| 9 | 测试覆盖 | ✅ | 57 例新增，全部通过；测试文件目录与 `package` 一致 |
+| 10 | 文件清单准确 | ✅ | `git status` 共 12 项（4 改 + 8 新增目录/文件），全部为本切片负责范围；**未改他人文件** |
+| 11 | 回归验证 | ✅ | 设计 §11.1 逐行核对见第七节；存量 121 例全绿 |
+| 12 | 既有调用方兼容 | ✅ | 设计 §11.2 十类受影响方逐类核对见第七节；无破坏性变更 |
+| 13 | 设计第六节已落地 | ✅ | 见第八节前端字段/控件/路由逐项核对 |
+
+## 六、与设计逐章核对（偏差登记）
+
+| 设计章节 | 核对结果 | 说明 |
+|---|---|---|
+| §4.1 建表 SQL | ✅ 逐字一致 | 2 张表 33 列、9 个索引、审计字段 4 项全部落地；仅 `data_issue` 注释补了「存在多条候选」（该标注来自 §7.2 步骤 4，原注释漏列，属**注释补全**，不改列定义） |
+| §4.3 字典 | ✅ | 3 个新字典共 7 个码值逐字一致；`SW_QUOTA_SOURCE` 按设计**不重复 INSERT** |
+| §4.4 SQL 产物清单 | ✅ | 四个槽位齐全（含设计要求的 `03-init-data.sql` 20 条样例） |
+| §4.5 索引设计 | ✅ | 两表各 5 个索引，均未超上限 |
+| §5.1 七个接口 | ✅ | `run` / `item/load` / `item/index` / `item/unmatched` / `summary` / `item/candidates` / `price/load` 全部落地 |
+| §5.2 十五个参数 | ✅ | 全部按契约实现（`projectId` 必填校验、`mode` 默认 ALL、分页默认 1/20 上限 100） |
+| §5.2.1 失败文案 | ✅ | 「设备材料价格库不可用，材料匹配未执行」逐字一致，并有测试断言 |
+| §5.2.4 未匹配原因 | ✅ | 三条原因文案逐字一致，并有测试断言 |
+| §7.1 十一个类 | ✅ | 全部新建；额外新增 `SwMaterialPriceRefAppService` 用于满足框架泛型约束（见第四节 A 组） |
+| §7.2 核心方法 | ✅ | `run(String projectId, String mode)` 签名一致；步骤 1~6 全部实现 |
+| §6.2 页面字段 | ✅ | 场景 1 的 12 列 + 场景 2 的 4 列 + 场景 3 的 7 列；「不进入前端的字段」11 项全部不上送 |
+| §6.3 数据源绑定 | ✅ | `matchStatus` / `sourceTable` 两处四处一致性已对齐（prop = `BaseTemplateRule.attribute` = `dicItems[].name` = `selectUpdate` 键） |
+| §6.4 路由与菜单 | ✅ | `sw_material` → `/material/list/:projectId`、`sw_price` → `/material/price`，`PARENT_ID` 指向 `sw_root`，`meta.code` = `MENU_CODE` |
+| §10.2 组件集成 | ✅ | `bw-dict`（3 字典数据源，走 `paraService`）/ `bw-log`（`@OperateLog` 4 处）/ `bw-dynamic-table-header`（见 **偏差 3**） |
+
+### 偏差登记（4 项，均为已授权或已上报）
+
+1. **BR-002 四列取不到值**（🔴 ★核心关注点，见首节）：设计 §14 第 3 项已授权「不擅自改 02」，
+   本切片按已存在列尽力取值，缺口上报 PM 裁决。
+2. **`sw:matprice:all` 用进程内缓存而非 `ehCache`**（🔴 ★特别关注，见首节）：
+   本切片 §4 禁止改 `application.yml`，故以同语义进程内实现落地。
+3. **`bw-dynamic-table-header` 未加表头配置**：设计 §9 标注「需先建 `t_dync_tb_head`（同 02/03）」，
+   但 02/03 实际**均未建该表**（`docs/sql/01-ddl.sql` 无 `t_dync_tb_head`）。
+   本切片遵循「与既有实现一致」原则**不单独引入**，避免成为唯一持有该表的切片而破坏一致性。
+   **属跨切片口径问题，建议在 02/03 一并补齐时统一处理。**
+4. **`MaterialRowIdentifier` 改为非 final + 公开构造器**：为满足 Spring 单例注入与单测可替换
+   （原设计只给类名不给可见性约束）。规则逻辑仍为无状态纯函数。
+
+## 七、回归影响逐条核对（设计 §11）
+
+| §11.1 改动点 | 结论 | 证据 |
+|---|---|---|
+| 新表 `t_sw_material_price_ref` / `t_sw_material_item` | **无影响** | 全仓 `git grep` 两表名，除本切片外命中 0 |
+| 新字典 3 个 | **低** | 只增行不改既有行；既有 6 个字典未动（diff 仅追加） |
+| 新增缓存键 `sw:matprice:all` | **中** | 独立键名，不与 `sw:stdjob:all` 冲突；加载失败非静默（抛/降级 + 告警日志） |
+| 新增 2 条 `t_base_menu` | **高（U5 权限域）** | `04-menu.sql` 仅追加 2 行，`sw_root` 与 S1/S2 段落逐字节未动；`MENU_CODE` 唯一索引无冲突 |
+| 新增路由 + `index.js` 追加 spread | **中** | `index.js` **仅 +2 行**（`import material` / `...material`），既有 4 条注册行语义不变；5 个 JS 文件 `node --check` 通过 |
+| 新增 2 个 Controller | **无影响** | 全新类名，无既有调用方 |
+| 与 02 共享解析结果 | **契约** | 只读引用 `ISwQuotaItemService` + `t_sw_quota_item`，**未改 02 任何文件** |
+
+**§11.2 十类受影响方**：① 同仓其他模块调用 — 仅只读依赖 02，无破坏；② 前端调用点 — 新增 2 页面，
+既有 37 条路由未动；③ 报表/导出 — 无；④ 定时任务 — 无；⑤ 消息/事件 — 无；⑥ 缓存 — 见上；
+⑦ 权限 — 2 条菜单新增；⑧ DB 触发器/视图 — 无；⑨ 外部系统 — 本期本地实现，不调外部；
+⑩ 同区域并发 issue — `docs/sql/` 按追加规则执行，无冲突。
+
+## 八、前端与设计第六节一致性
+
+| 设计 §6.2 / §6.4 项 | 实现 | 结论 |
+|---|---|---|
+| 场景 1 十二个列表列 | `custom.js#materialTableCols` 13 项（含「备注」= `dataIssue`） | ✅ 与 §6.2 逐项对应 |
+| 场景 2 候选弹窗 4 列 | `custom.js#materialCandidateCols` | ✅ |
+| 场景 3 价格库 7 列 | `price/custom.js#priceTableCols` | ✅ |
+| 控件为 bw 封装组件 | 页面使用 `<bw-search>` / `<bw-table>` / `<bw-popup>`；`el-*` 仅用于**按钮 / 徽标 / 提示条**（框架未封装这三类，与 S1/S2 既有页面同口径） | ✅ 未绕过表格/搜索/弹窗封装 |
+| 下拉数据源注入链路 | `initSwMaterialItemIndex` → `dicItems[].name` → `selectUpdate[prop]` → `:selectUpdate` 绑定 | ✅ 四环齐全 |
+| 路由与菜单一致 | `meta.code` = `MENU_CODE` = `sw_material` / `sw_price` | ✅ |
+| 按钮权限 | **未生成**任何 `v-permission` / 按钮权限 SQL | ✅ 符合「默认否」 |
+| 单文件 ≤ 500 行 | `list/index.vue` 388 行、`price/index.vue` 108 行 | ✅ |
+| 方法注释 | 每个 `methods` 成员均有 JSDoc | ✅ |
+
+## 九、已知待确认项（交接给 PM / G3）
+
+1. 🔴 **BR-002 四列缺口** —— 见首节★核心关注点。**建议选项 A**（接受本期口径，02 侧后续补列）。
+2. 🔴 **缓存实现口径** —— 见首节★特别关注。**建议接受进程内实现**（不改 `application.yml` 的前提下唯一合规选择）。
+3. `bw-dynamic-table-header` 表头配置 —— 建议与 02/03 统一补齐（本切片未单独引入，避免不一致）。
+4. `excludedRows` 的 `summary.do` 恒 0 —— 建议确认页面文案定位（批次口径 vs 实时统计）。
+
+## 十、结论
+
+- 交付物齐全，完成判据中「`mvn -q compile` 通过」「两表列与索引与 §4.1/§4.5 一致」两项**已达成**。
+- 单元测试 **178 例全绿**（存量 121 + 新增 57），无回归。
+- `curl` 七接口与页面渲染验证**未执行**：本环境无数据库、无容器、无 `web/node_modules`，
+  无法启动应用。属接口测试阶段（LARI-12）范畴，已在此登记为「待验」，不构成扣住交付的理由。
+- 4 项偏差均已登记并给出建议，其中 2 项（🔴 ★）需 PM 裁决。

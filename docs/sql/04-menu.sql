@@ -10,6 +10,7 @@
 -- v1 | 2026-12-10 | LARI-13 | 新增 3 条 t_base_menu：sw_root（根）+ sw_import + sw_project（Slice S1）
 -- v2 | 2026-12-10 | LARI-14 | 新增 1 条 t_base_menu：sw_extract（Slice S2）
 -- v3 | 2026-12-10 | LARI-15 | 新增 3 条 t_base_menu：sw_matchjob + sw_unmatched + sw_stdjob（Slice S3）
+-- v4 | 2026-12-10 | LARI-16 | 新增 2 条 t_base_menu（sw_material / sw_price，Slice S4）
 -- ===================
 
 -- 幂等清理：先删本切片负责的 3 条菜单（按 MENU_CODE，含唯一索引保护）
@@ -57,6 +58,7 @@ INSERT INTO `t_base_menu`
 VALUES
     ('sw00000000000000000000000000extrt', 'sw_extract', '造价信息提取', '/extract/result/:projectId', 903, '1', 0, 'el-icon-s-order',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');
+
 -- =====================================================================
 -- LARI-15（Slice S3 标准作业条目匹配）：三条子菜单
 -- 设计依据：docs/design/LARI-5/03-标准作业条目匹配-设计.md §6.4
@@ -81,4 +83,28 @@ VALUES
     ('sw000000000000000000000000mjunmtc', 'sw_unmatched', '未匹配清单', '/matchjob/unmatched', 905, '1', 0, 'el-icon-warning-outline',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root'),
     ('sw000000000000000000000000mjstdjb', 'sw_stdjob', '标准作业条目', '/matchjob/stdJob', 906, '1', 0, 'el-icon-tickets',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');
+
+-- =====================================================================
+-- LARI-16（Slice S4 装置性材料匹配）：装置性材料明细 / 设备材料价格库 菜单
+-- 设计依据：docs/design/LARI-5/04-装置性材料匹配-设计.md §6.4
+-- 父菜单 /submission（MENU_CODE=sw_root）由 Slice S1 创建，本段按 parentPath
+-- 引用其既有 MENU_ID，不重复新建父菜单。
+-- 写法幂等：按 MENU_CODE 先删后插
+-- =====================================================================
+
+-- 幂等清理：仅删本切片负责的 2 条菜单
+DELETE FROM t_base_role_menu WHERE MENU_ID IN (
+    SELECT MENU_ID FROM t_base_menu WHERE MENU_CODE IN ('sw_material', 'sw_price')
+);
+DELETE FROM t_base_menu WHERE MENU_CODE IN ('sw_material', 'sw_price');
+
+-- 5) 二级菜单：装置性材料明细 / 设备材料价格库（PARENT_ID 指向 sw_root 的 MENU_ID）
+INSERT INTO `t_base_menu`
+    (`MENU_ID`, `MENU_CODE`, `MENU_NAME`, `URL`, `MENU_ORDER`, `STATUS`, `MENU_TYPE`, `MENU_ICON`,
+     `CREATE_TIME`, `DISPLAY_FLAG`, `HIERARCHY`, `UPDATE_TIME`, `ORG`, `RESOURCE_TYPE`, `CREATOR_ID`, `PARENT_ID`)
+VALUES
+    ('sw0000000000000000000000000mtrl', 'sw_material', '装置性材料明细', '/material/list/:projectId', 907, '1', 0, 'el-icon-s-grid',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root'),
+    ('sw0000000000000000000000000prce', 'sw_price', '设备材料价格库', '/material/price', 908, '1', 0, 'el-icon-s-goods',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');

@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwMaterialPriceRef">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按大类、小类、规格型号升序，保证价格库查询结果稳定（设计 §5.2.7） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.category_l1 ASC, t.category_l2 ASC, t.spec_model ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.material_code   AS materialCode,
+            t.category_l1     AS categoryL1,
+            t.category_l2     AS categoryL2,
+            t.spec_model      AS specModel,
+            t.material_name   AS materialName,
+            t.unit            AS unit,
+            t.std_price       AS stdPrice,
+            t.price_type      AS priceType,
+            t.source_lib      AS sourceLib,
+            t.sync_time       AS syncTime,
+            t.creator         AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time     AS createTime,
+            t.update_time     AS updateTime
+        FROM t_sw_material_price_ref t
+
+        ]]>
+    </sql>
+
+    <!--
+        价格库查询条件（设计 §5.2.7）：大类 / 小类精确，规格型号精确，材料全称模糊。
+        全部为可选条件，无条件时退化为全表分页（只读小表）。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="materialCode != null and materialCode != ''">
+                and t.material_code = #{materialCode}
+            </if>
+            <if test="categoryL1 != null and categoryL1 != ''">
+                and t.category_l1 = #{categoryL1}
+            </if>
+            <if test="categoryL2 != null and categoryL2 != ''">
+                and t.category_l2 = #{categoryL2}
+            </if>
+            <if test="specModel != null and specModel != ''">
+                and t.spec_model = #{specModel}
+            </if>
+            <if test="materialName != null and materialName != ''">
+                and t.material_name like concat('%', #{materialName}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条价格库记录 -->
+    <select id="selectByPrimaryKey" resultType="swMaterialPriceRef" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询价格库记录 -->
+    <select id="selectByPrimaryKeys" resultType="swMaterialPriceRef" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!--
+        全量加载价格库映射（设计 §3.3 性能要求②）：
+        供 LocalMaterialPriceProvider 一次性装入内存做名称模糊匹配。
+        只读小表，故不加任何条件；排序保证同分候选的选取结果稳定。
+    -->
+    <select id="selectAll" resultType="swMaterialPriceRef">
+        <include refid="SELECT_CONTENT"/>
+        ORDER BY t.category_l1 ASC, t.category_l2 ASC, t.spec_model ASC, t.id ASC
+    </select>
+
+    <!-- 统计价格库记录数，供 MaterialPriceProvider#isAvailable 可用性判定 -->
+    <select id="countAll" resultType="java.lang.Integer">
+        select count(*) from t_sw_material_price_ref t
+    </select>
+
+    <!--
+        候选价格库记录查询（设计 §5.2.6 材料候选查看）：
+        按大类等值命中，小类有值时再收缩；规格型号在这层不参与条件，
+        由 ThreeLevelFuzzyMatcher 在内存中区分「三级命中」与「二级降级」。
+    -->
+    <select id="selectCandidates" resultType="swMaterialPriceRef" parameterType="java.util.Map">
+        <include refid="SELECT_CONTENT"/>
+        where t.category_l1 = #{categoryL1}
+        <if test="categoryL2 != null and categoryL2 != ''">
+            and t.category_l2 = #{categoryL2}
+        </if>
+        ORDER BY t.category_l2 ASC, t.spec_model ASC, t.id ASC
+    </select>
+
+    <!-- 条件查询价格库记录列表 -->
+    <select id="selectByExample" resultType="swMaterialPriceRef" parameterType="swMaterialPriceRef">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swMaterialPriceRef">
+        select count(*) from t_sw_material_price_ref t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（价格库查询页，设计 §5.2.7） -->
+    <select id="selectByPage" resultType="swMaterialPriceRef" parameterType="swMaterialPriceRef">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!--
+        新增价格库记录：业务链路只读（BR-009 本系统不向两库写入），
+        本语句仅供两库同步任务与样例数据装载使用，保留以符合模板惯例。
+    -->
+    <insert id="insert" parameterType="swMaterialPriceRef">
+        INSERT INTO t_sw_material_price_ref
+            (id, material_code, category_l1, category_l2, spec_model, material_name,
+             unit, std_price, price_type, source_lib, sync_time,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{materialCode}, #{categoryL1,jdbcType=VARCHAR}, #{categoryL2,jdbcType=VARCHAR},
+             #{specModel,jdbcType=VARCHAR}, #{materialName}, #{unit,jdbcType=VARCHAR},
+             #{stdPrice,jdbcType=DECIMAL}, #{priceType,jdbcType=VARCHAR},
+             #{sourceLib,jdbcType=VARCHAR}, #{syncTime,jdbcType=TIMESTAMP},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入价格库记录（两库同步与样例装载用） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_material_price_ref
+            (id, material_code, category_l1, category_l2, spec_model, material_name,
+             unit, std_price, price_type, source_lib, sync_time,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.materialCode}, #{item.categoryL1,jdbcType=VARCHAR},
+             #{item.categoryL2,jdbcType=VARCHAR}, #{item.specModel,jdbcType=VARCHAR},
+             #{item.materialName}, #{item.unit,jdbcType=VARCHAR},
+             #{item.stdPrice,jdbcType=DECIMAL}, #{item.priceType,jdbcType=VARCHAR},
+             #{item.sourceLib,jdbcType=VARCHAR}, #{item.syncTime,jdbcType=TIMESTAMP},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除价格库记录（仅同步任务使用） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_material_price_ref where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除价格库记录 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_material_price_ref where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 按条件删除价格库记录：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swMaterialPriceRef">
+        delete t from t_sw_material_price_ref t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新价格库记录（同步任务使用；业务链路只读） -->
+    <update id="updateByPrimaryKeySelective" parameterType="swMaterialPriceRef">
+        update t_sw_material_price_ref
+        <set>
+            <if test="materialCode != null">material_code = #{materialCode},</if>
+            <if test="categoryL1 != null">category_l1 = #{categoryL1,jdbcType=VARCHAR},</if>
+            <if test="categoryL2 != null">category_l2 = #{categoryL2,jdbcType=VARCHAR},</if>
+            <if test="specModel != null">spec_model = #{specModel,jdbcType=VARCHAR},</if>
+            <if test="materialName != null">material_name = #{materialName},</if>
+            <if test="unit != null">unit = #{unit,jdbcType=VARCHAR},</if>
+            <if test="stdPrice != null">std_price = #{stdPrice,jdbcType=DECIMAL},</if>
+            <if test="priceType != null">price_type = #{priceType,jdbcType=VARCHAR},</if>
+            <if test="sourceLib != null">source_lib = #{sourceLib,jdbcType=VARCHAR},</if>
+            <if test="syncTime != null">sync_time = #{syncTime,jdbcType=TIMESTAMP},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 批量按主键选择性更新价格库记录 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_material_price_ref
+            <set>
+                <if test="item.materialCode != null">material_code = #{item.materialCode},</if>
+                <if test="item.categoryL1 != null">category_l1 = #{item.categoryL1,jdbcType=VARCHAR},</if>
+                <if test="item.categoryL2 != null">category_l2 = #{item.categoryL2,jdbcType=VARCHAR},</if>
+                <if test="item.specModel != null">spec_model = #{item.specModel,jdbcType=VARCHAR},</if>
+                <if test="item.materialName != null">material_name = #{item.materialName},</if>
+                <if test="item.unit != null">unit = #{item.unit,jdbcType=VARCHAR},</if>
+                <if test="item.stdPrice != null">std_price = #{item.stdPrice,jdbcType=DECIMAL},</if>
+                <if test="item.priceType != null">price_type = #{item.priceType,jdbcType=VARCHAR},</if>
+                <if test="item.sourceLib != null">source_lib = #{item.sourceLib,jdbcType=VARCHAR},</if>
+                <if test="item.syncTime != null">sync_time = #{item.syncTime,jdbcType=TIMESTAMP},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

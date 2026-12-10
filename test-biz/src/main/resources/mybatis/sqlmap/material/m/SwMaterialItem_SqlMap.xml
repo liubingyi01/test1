@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwMaterialItem">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按来源表与行号升序，保证与源表顺序一致（设计 §5.2.2） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.project_id      AS projectId,
+            t.source_table    AS sourceTable,
+            t.source_row_no   AS sourceRowNo,
+            t.quota_code      AS quotaCode,
+            t.material_name   AS materialName,
+            t.unit            AS unit,
+            t.quantity        AS quantity,
+            t.unit_price      AS unitPrice,
+            t.total_price     AS totalPrice,
+            t.matched_name    AS matchedName,
+            t.std_unit        AS stdUnit,
+            t.std_price       AS stdPrice,
+            t.std_total_price AS stdTotalPrice,
+            t.price_diff      AS priceDiff,
+            t.price_diff_pct  AS priceDiffPct,
+            t.price_ref_id    AS priceRefId,
+            t.match_status    AS matchStatus,
+            t.match_level     AS matchLevel,
+            t.candidate_count AS candidateCount,
+            t.data_issue      AS dataIssue,
+            t.creator         AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time     AS createTime,
+            t.update_time     AS updateTime
+        FROM t_sw_material_item t
+
+        ]]>
+    </sql>
+
+    <!--
+        材料明细列表查询条件（设计 §5.2.2）：
+        projectId / matchStatus / sourceTable 精确，materialName / matchedName 模糊；
+        另支持 id 精确定位（候选查看）与 matchLevel 精确（汇总统计复用）。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="sourceTable != null and sourceTable != ''">
+                and t.source_table = #{sourceTable}
+            </if>
+            <if test="matchStatus != null and matchStatus != ''">
+                and t.match_status = #{matchStatus}
+            </if>
+            <if test="matchLevel != null and matchLevel != ''">
+                and t.match_level = #{matchLevel}
+            </if>
+            <if test="materialName != null and materialName != ''">
+                and t.material_name like concat('%', #{materialName}, '%')
+            </if>
+            <if test="matchedName != null and matchedName != ''">
+                and t.matched_name like concat('%', #{matchedName}, '%')
+            </if>
+            <if test="quotaCode != null and quotaCode != ''">
+                and t.quota_code = #{quotaCode}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条材料明细 -->
+    <select id="selectByPrimaryKey" resultType="swMaterialItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询材料明细 -->
+    <select id="selectByPrimaryKeys" resultType="swMaterialItem" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按工程统计材料明细总行数（设计 §5.2.5 匹配汇总 totalRows） -->
+    <select id="countByProjectId" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_material_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 按工程与匹配状态统计行数（设计 §5.2.5 matchedRows / unmatchedRows） -->
+    <select id="countByMatchStatus" resultType="java.lang.Integer" parameterType="java.util.Map">
+        select count(*) from t_sw_material_item t
+        where t.project_id = #{projectId} and t.match_status = #{matchStatus}
+    </select>
+
+    <!-- 按工程与匹配级别统计行数（设计 §5.2.5 level2Rows） -->
+    <select id="countByMatchLevel" resultType="java.lang.Integer" parameterType="java.util.Map">
+        select count(*) from t_sw_material_item t
+        where t.project_id = #{projectId} and t.match_level = #{matchLevel}
+    </select>
+
+    <!--
+        未匹配材料清单（设计 §5.2.4）：
+        条件固定为 match_status = 'UNMATCHED'，与匹配汇总的未匹配口径一致。
+        未匹配原因由 data_issue 承载（三级名称无命中 / 数量缺失 / 单位不一致）。
+    -->
+    <select id="selectUnmatched" resultType="swMaterialItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value} and t.match_status = 'UNMATCHED'
+        ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC
+    </select>
+
+    <!-- 工程侧合价合计（设计 §5.2.5 engineerTotal）：只累加非空值 -->
+    <select id="sumTotalPrice" resultType="java.math.BigDecimal" parameterType="java.lang.String">
+        select sum(t.total_price) from t_sw_material_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 标准侧合价合计（设计 §5.2.5 stdTotal）：未匹配行为 NULL，不参与累加 -->
+    <select id="sumStdTotalPrice" resultType="java.math.BigDecimal" parameterType="java.lang.String">
+        select sum(t.std_total_price) from t_sw_material_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 价差合计（设计 §5.2.5 priceDiffTotal）：未匹配与单位不一致行为 NULL，不参与累加 -->
+    <select id="sumPriceDiff" resultType="java.math.BigDecimal" parameterType="java.lang.String">
+        select sum(t.price_diff) from t_sw_material_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 新增材料明细 -->
+    <insert id="insert" parameterType="swMaterialItem">
+        INSERT INTO t_sw_material_item
+            (id, project_id, source_table, source_row_no, quota_code, material_name,
+             unit, quantity, unit_price, total_price,
+             matched_name, std_unit, std_price, std_total_price, price_diff, price_diff_pct,
+             price_ref_id, match_status, match_level, candidate_count, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{sourceTable}, #{sourceRowNo,jdbcType=INTEGER},
+             #{quotaCode,jdbcType=VARCHAR}, #{materialName,jdbcType=VARCHAR},
+             #{unit,jdbcType=VARCHAR}, #{quantity,jdbcType=DECIMAL},
+             #{unitPrice,jdbcType=DECIMAL}, #{totalPrice,jdbcType=DECIMAL},
+             #{matchedName,jdbcType=VARCHAR}, #{stdUnit,jdbcType=VARCHAR},
+             #{stdPrice,jdbcType=DECIMAL}, #{stdTotalPrice,jdbcType=DECIMAL},
+             #{priceDiff,jdbcType=DECIMAL}, #{priceDiffPct,jdbcType=DECIMAL},
+             #{priceRefId,jdbcType=VARCHAR}, #{matchStatus}, #{matchLevel,jdbcType=VARCHAR},
+             #{candidateCount,jdbcType=INTEGER}, #{dataIssue,jdbcType=VARCHAR},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入材料明细（每 500 行一批，设计 §3.3 性能要求） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_material_item
+            (id, project_id, source_table, source_row_no, quota_code, material_name,
+             unit, quantity, unit_price, total_price,
+             matched_name, std_unit, std_price, std_total_price, price_diff, price_diff_pct,
+             price_ref_id, match_status, match_level, candidate_count, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.sourceTable}, #{item.sourceRowNo,jdbcType=INTEGER},
+             #{item.quotaCode,jdbcType=VARCHAR}, #{item.materialName,jdbcType=VARCHAR},
+             #{item.unit,jdbcType=VARCHAR}, #{item.quantity,jdbcType=DECIMAL},
+             #{item.unitPrice,jdbcType=DECIMAL}, #{item.totalPrice,jdbcType=DECIMAL},
+             #{item.matchedName,jdbcType=VARCHAR}, #{item.stdUnit,jdbcType=VARCHAR},
+             #{item.stdPrice,jdbcType=DECIMAL}, #{item.stdTotalPrice,jdbcType=DECIMAL},
+             #{item.priceDiff,jdbcType=DECIMAL}, #{item.priceDiffPct,jdbcType=DECIMAL},
+             #{item.priceRefId,jdbcType=VARCHAR}, #{item.matchStatus}, #{item.matchLevel,jdbcType=VARCHAR},
+             #{item.candidateCount,jdbcType=INTEGER}, #{item.dataIssue,jdbcType=VARCHAR},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除材料明细 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_material_item where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除材料明细 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_material_item where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部材料明细（设计 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_material_item where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除材料明细：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swMaterialItem">
+        delete t from t_sw_material_item t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：重算走「先删后插」，本语句保留以符合模板惯例 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swMaterialItem">
+        update t_sw_material_item
+        <set>
+            <if test="projectId != null">project_id = #{projectId},</if>
+            <if test="sourceTable != null">source_table = #{sourceTable},</if>
+            <if test="sourceRowNo != null">source_row_no = #{sourceRowNo,jdbcType=INTEGER},</if>
+            <if test="quotaCode != null">quota_code = #{quotaCode,jdbcType=VARCHAR},</if>
+            <if test="materialName != null">material_name = #{materialName,jdbcType=VARCHAR},</if>
+            <if test="unit != null">unit = #{unit,jdbcType=VARCHAR},</if>
+            <if test="quantity != null">quantity = #{quantity,jdbcType=DECIMAL},</if>
+            <if test="unitPrice != null">unit_price = #{unitPrice,jdbcType=DECIMAL},</if>
+            <if test="totalPrice != null">total_price = #{totalPrice,jdbcType=DECIMAL},</if>
+            <if test="matchedName != null">matched_name = #{matchedName,jdbcType=VARCHAR},</if>
+            <if test="stdUnit != null">std_unit = #{stdUnit,jdbcType=VARCHAR},</if>
+            <if test="stdPrice != null">std_price = #{stdPrice,jdbcType=DECIMAL},</if>
+            <if test="stdTotalPrice != null">std_total_price = #{stdTotalPrice,jdbcType=DECIMAL},</if>
+            <if test="priceDiff != null">price_diff = #{priceDiff,jdbcType=DECIMAL},</if>
+            <if test="priceDiffPct != null">price_diff_pct = #{priceDiffPct,jdbcType=DECIMAL},</if>
+            <if test="priceRefId != null">price_ref_id = #{priceRefId,jdbcType=VARCHAR},</if>
+            <if test="matchStatus != null">match_status = #{matchStatus},</if>
+            <if test="matchLevel != null">match_level = #{matchLevel,jdbcType=VARCHAR},</if>
+            <if test="candidateCount != null">candidate_count = #{candidateCount,jdbcType=INTEGER},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询材料明细列表 -->
+    <select id="selectByExample" resultType="swMaterialItem" parameterType="swMaterialItem">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swMaterialItem">
+        select count(*) from t_sw_material_item t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（材料明细页，设计 §5.2.2） -->
+    <select id="selectByPage" resultType="swMaterialItem" parameterType="swMaterialItem">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量按主键选择性更新材料明细 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_material_item
+            <set>
+                <if test="item.matchedName != null">matched_name = #{item.matchedName,jdbcType=VARCHAR},</if>
+                <if test="item.stdUnit != null">std_unit = #{item.stdUnit,jdbcType=VARCHAR},</if>
+                <if test="item.stdPrice != null">std_price = #{item.stdPrice,jdbcType=DECIMAL},</if>
+                <if test="item.stdTotalPrice != null">std_total_price = #{item.stdTotalPrice,jdbcType=DECIMAL},</if>
+                <if test="item.priceDiff != null">price_diff = #{item.priceDiff,jdbcType=DECIMAL},</if>
+                <if test="item.priceDiffPct != null">price_diff_pct = #{item.priceDiffPct,jdbcType=DECIMAL},</if>
+                <if test="item.priceRefId != null">price_ref_id = #{item.priceRefId,jdbcType=VARCHAR},</if>
+                <if test="item.matchStatus != null">match_status = #{item.matchStatus},</if>
+                <if test="item.matchLevel != null">match_level = #{item.matchLevel,jdbcType=VARCHAR},</if>
+                <if test="item.candidateCount != null">candidate_count = #{item.candidateCount,jdbcType=INTEGER},</if>
+                <if test="item.dataIssue != null">data_issue = #{item.dataIssue,jdbcType=VARCHAR},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

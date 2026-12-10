@@ -8,6 +8,7 @@
 -- v1 | 2026-12-10 | LARI-13 | 新增 SW_IMPORT_TYPE / SW_BATCH_STATUS / SW_COST_FILE_TYPE / SW_PROJECT_STATUS / SW_FILE_TYPE 五个字典（Slice S1）
 -- v2 | 2026-12-10 | LARI-14 | 新增 SW_QUOTA_SOURCE 一个字典（Slice S2）
 -- v3 | 2026-12-10 | LARI-15 | 新增 SW_MATCH_SOURCE / SW_MATCH_STATUS 两个字典（Slice S3）
+-- v4 | 2026-12-10 | LARI-16 | 新增 SW_MATERIAL_MATCH_STATUS / SW_PRICE_TYPE / SW_MATCH_LEVEL 三个字典（Slice S4）
 -- ===================
 
 -- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
@@ -104,3 +105,40 @@ VALUES ('sw0000000000000000000000000000mst', 'SW_MATCH_STATUS', '作业匹配结
 INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
  ('sw00000000000000000000000000mst1', 'sw0000000000000000000000000000mst', 'MATCHED',   '已匹配', 'SW_MATCH_STATUS', 1, NULL, NULL),
  ('sw00000000000000000000000000mst2', 'sw0000000000000000000000000000mst', 'UNMATCHED', '未匹配', 'SW_MATCH_STATUS', 2, NULL, NULL);
+
+
+-- ============================================================
+-- LARI-16（Slice S4 装置性材料匹配）：材料匹配相关字典
+--
+-- 幂等清理：按 dict_eng 先删既有同名字典（含码值），保证本段可重复执行
+-- 说明：本切片只新增 SW_MATERIAL_MATCH_STATUS / SW_PRICE_TYPE / SW_MATCH_LEVEL 三个字典；
+--       SW_QUOTA_SOURCE 复用 Slice S2 已定义内容，不在此重复 INSERT。
+-- ============================================================
+DELETE FROM t_dict_code WHERE dict_id IN (
+    SELECT dict_id FROM t_dict_info
+    WHERE dict_eng IN ('SW_MATERIAL_MATCH_STATUS', 'SW_PRICE_TYPE', 'SW_MATCH_LEVEL')
+);
+DELETE FROM t_dict_info
+WHERE dict_eng IN ('SW_MATERIAL_MATCH_STATUS', 'SW_PRICE_TYPE', 'SW_MATCH_LEVEL');
+
+-- 7) 材料匹配状态
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000mms', 'SW_MATERIAL_MATCH_STATUS', '材料匹配状态', '1', '装置性材料匹配：已匹配/未匹配');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000mms1', 'sw0000000000000000000000000000mms', 'MATCHED',   '已匹配', 'SW_MATERIAL_MATCH_STATUS', 1, NULL, NULL),
+ ('sw00000000000000000000000000mms2', 'sw0000000000000000000000000000mms', 'UNMATCHED', '未匹配', 'SW_MATERIAL_MATCH_STATUS', 2, NULL, NULL);
+
+-- 8) 价格口径
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000prt', 'SW_PRICE_TYPE', '价格口径', '1', '材料价格：含税/不含税');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000prt1', 'sw0000000000000000000000000000prt', 'TAX_IN', '含税',   'SW_PRICE_TYPE', 1, NULL, NULL),
+ ('sw00000000000000000000000000prt2', 'sw0000000000000000000000000000prt', 'TAX_EX', '不含税', 'SW_PRICE_TYPE', 2, NULL, NULL);
+
+-- 9) 匹配级别
+INSERT INTO t_dict_info (dict_id, dict_eng, dict_chn, dict_status, remark)
+VALUES ('sw0000000000000000000000000000mpl', 'SW_MATCH_LEVEL', '匹配级别', '1', '材料名称三级/二级匹配');
+INSERT INTO t_dict_code (code_id, dict_id, code_value, code_desc, code_key, priority, parent_value, children_text) VALUES
+ ('sw00000000000000000000000000mpl1', 'sw0000000000000000000000000000mpl', 'L3',   '三级名称匹配（大类+小类+规格型号）', 'SW_MATCH_LEVEL', 1, NULL, NULL),
+ ('sw00000000000000000000000000mpl2', 'sw0000000000000000000000000000mpl', 'L2',   '二级名称匹配（大类+小类，降级）',   'SW_MATCH_LEVEL', 2, NULL, NULL),
+ ('sw00000000000000000000000000mpl3', 'sw0000000000000000000000000000mpl', 'NONE', '未匹配',                            'SW_MATCH_LEVEL', 3, NULL, NULL);
