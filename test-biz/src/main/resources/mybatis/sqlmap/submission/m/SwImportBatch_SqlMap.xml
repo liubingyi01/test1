@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwImportBatch">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：sortName / sortOrder 由前端传入，无则按创建时间倒序 -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.create_time DESC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表，统一别名保证各语句列序一致 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id                 AS id,
+            t.batch_no           AS batchNo,
+            t.import_type        AS importType,
+            t.remark             AS remark,
+            t.total_projects     AS totalProjects,
+            t.success_projects   AS successProjects,
+            t.excluded_files     AS excludedFiles,
+            t.unrecognized_files AS unrecognizedFiles,
+            t.status             AS status,
+            t.error_msg          AS errorMsg,
+            t.start_time         AS startTime,
+            t.end_time           AS endTime,
+            t.creator            AS creator,
+            t.creator_user_id    AS creatorUserId,
+            t.create_time        AS createTime,
+            t.update_time        AS updateTime
+        FROM t_sw_import_batch t
+
+        ]]>
+    </sql>
+
+    <!-- 通用查询条件：均为等值/模糊判断，空值不参与拼接 -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="batchNo != null and batchNo != ''">
+                and t.batch_no = #{batchNo}
+            </if>
+            <if test="importType != null and importType != ''">
+                and t.import_type = #{importType}
+            </if>
+            <if test="status != null and status != ''">
+                and t.status = #{status}
+            </if>
+            <if test="remark != null and remark != ''">
+                and t.remark like concat('%', #{remark}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条批次 -->
+    <select id="selectByPrimaryKey" resultType="swImportBatch" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询批次 -->
+    <select id="selectByPrimaryKeys" resultType="swImportBatch" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按批次号查询：导入幂等判定的核心语句（batch_no 上有唯一索引 uk_batch_no） -->
+    <select id="selectByBatchNo" resultType="swImportBatch" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.batch_no = #{value}
+    </select>
+
+    <!-- 新增批次：所有字段显式列出，空值以 jdbcType 声明，避免类型推断失败 -->
+    <insert id="insert" parameterType="swImportBatch">
+        INSERT INTO t_sw_import_batch
+            (id, batch_no, import_type, remark, total_projects, success_projects,
+             excluded_files, unrecognized_files, status, error_msg, start_time, end_time,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{batchNo}, #{importType}, #{remark,jdbcType=VARCHAR},
+             #{totalProjects,jdbcType=INTEGER}, #{successProjects,jdbcType=INTEGER},
+             #{excludedFiles,jdbcType=INTEGER}, #{unrecognizedFiles,jdbcType=INTEGER},
+             #{status}, #{errorMsg,jdbcType=VARCHAR},
+             #{startTime,jdbcType=TIMESTAMP}, #{endTime,jdbcType=TIMESTAMP},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 按主键物理删除批次（仅主键条件，属完整条件删除） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_import_batch where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除批次 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_import_batch where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 按条件删除批次：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swImportBatch">
+        delete t from t_sw_import_batch t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：只更新非空字段，供进度推进时局部更新使用 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swImportBatch">
+        update t_sw_import_batch
+        <set>
+            <if test="batchNo != null">batch_no = #{batchNo},</if>
+            <if test="importType != null">import_type = #{importType},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="totalProjects != null">total_projects = #{totalProjects},</if>
+            <if test="successProjects != null">success_projects = #{successProjects},</if>
+            <if test="excludedFiles != null">excluded_files = #{excludedFiles},</if>
+            <if test="unrecognizedFiles != null">unrecognized_files = #{unrecognizedFiles},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="errorMsg != null">error_msg = #{errorMsg},</if>
+            <if test="startTime != null">start_time = #{startTime,jdbcType=TIMESTAMP},</if>
+            <if test="endTime != null">end_time = #{endTime,jdbcType=TIMESTAMP},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询批次列表 -->
+    <select id="selectByExample" resultType="swImportBatch" parameterType="swImportBatch">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swImportBatch">
+        select count(*) from t_sw_import_batch t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swImportBatch" parameterType="swImportBatch">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量插入批次 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_import_batch
+            (id, batch_no, import_type, remark, total_projects, success_projects,
+             excluded_files, unrecognized_files, status, error_msg, start_time, end_time,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.batchNo}, #{item.importType}, #{item.remark,jdbcType=VARCHAR},
+             #{item.totalProjects,jdbcType=INTEGER}, #{item.successProjects,jdbcType=INTEGER},
+             #{item.excludedFiles,jdbcType=INTEGER}, #{item.unrecognizedFiles,jdbcType=INTEGER},
+             #{item.status}, #{item.errorMsg,jdbcType=VARCHAR},
+             #{item.startTime,jdbcType=TIMESTAMP}, #{item.endTime,jdbcType=TIMESTAMP},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 批量按主键选择性更新批次 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_import_batch
+            <set>
+                <if test="item.batchNo != null">batch_no = #{item.batchNo},</if>
+                <if test="item.importType != null">import_type = #{item.importType},</if>
+                <if test="item.remark != null">remark = #{item.remark},</if>
+                <if test="item.totalProjects != null">total_projects = #{item.totalProjects},</if>
+                <if test="item.successProjects != null">success_projects = #{item.successProjects},</if>
+                <if test="item.excludedFiles != null">excluded_files = #{item.excludedFiles},</if>
+                <if test="item.unrecognizedFiles != null">unrecognized_files = #{item.unrecognizedFiles},</if>
+                <if test="item.status != null">status = #{item.status},</if>
+                <if test="item.errorMsg != null">error_msg = #{item.errorMsg},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

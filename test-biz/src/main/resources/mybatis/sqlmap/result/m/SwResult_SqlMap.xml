@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    对比成果输出（模块 06）——跨表只读查询 Mapper。
+
+    🔴 本文件**只有 SELECT 语句**，且命名空间与任何实体都不对应：
+      · 设计 06 §4.1 / §7.1 明确本模块「无自建表、无 Model」，数据全部来自
+        05 的 t_sw_compare_detail、04 的 t_sw_material_item、01 的 t_sw_project；
+      · DAO（SwResultQueryDaoImpl）把命名空间显式指向 nameSpace_SwResultQuery，
+        继承自 BaseDaoImpl 的 insert/update/delete 语句在本命名空间下**不存在**，
+        一旦被误调用会在 MyBatis 层直接报「Mapped Statement not found」，
+        这是「06 只读、不改上游数据」这条 BR-002 约束的第二道防线
+        （第一道是代码评审 + 单元测试）。
+-->
+<mapper namespace="nameSpace_SwResultQuery">
+
+    <!--
+        分页结束：依赖参数对象的 beginNum / pageSize。
+        beginNum 是行偏移量（由 AppService 按 (pageOffset-1)*pageSize 折算，
+        与框架 BaseAppServiceImpl#findPage 的口径一致），pageSize 由服务端夹到 1~100。
+    -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!--
+        排序：默认与 05 的对比明细页一致（超阈值优先、差异合计降序），
+        保证「成果页看到的顺序」与「明细页看到的顺序」相同，不引入第二套口径。
+        ${sortName} 为原样拼接，必须由 Controller 先经 SortParamSanitizer 白名单净化。
+    -->
+    <sql id="COMPARE_ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.threshold_flag ASC, t.diff_total DESC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!--
+        作业对比汇总表投影：只取需求 UC-001 列表字段与导出 18 列所需字段
+        （设计 §5.2.1 / §5.2.3），threshold_value / version / reason_editor_* /
+        data_issue 等内部列不上送（设计 §6.2「明确不进入前端的字段」）。
+        表别名固定为 t，与 SortParamSanitizer 产出的 t.UPPER_SNAKE 前缀对齐。
+    -->
+    <sql id="COMPARE_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.project_id      AS projectId,
+            t.job_name        AS jobName,
+            t.device_unit     AS deviceUnit,
+            t.quota_code      AS quotaCode,
+            t.job_labor       AS jobLabor,
+            t.job_material    AS jobMaterial,
+            t.job_machine     AS jobMachine,
+            t.job_total       AS jobTotal,
+            t.quota_labor     AS quotaLabor,
+            t.quota_material  AS quotaMaterial,
+            t.quota_machine   AS quotaMachine,
+            t.quota_total     AS quotaTotal,
+            t.diff_labor      AS diffLabor,
+            t.diff_material   AS diffMaterial,
+            t.diff_machine    AS diffMachine,
+            t.diff_total      AS diffTotal,
+            t.threshold_flag  AS thresholdFlag,
+            t.hit_dimensions  AS hitDimensions,
+            t.diff_reason     AS diffReason
+        FROM t_sw_compare_detail t
+
+        ]]>
+    </sql>
+
+    <!--
+        对比汇总筛选条件（设计 §5.2.1）：
+        projectId 必填；thresholdFlag 精确；costFileType 经工程表 join 过滤（造价文件类型是工程属性）；
+        hitDimensions 为多选，多值之间是「或」——库中以「、」分隔存多值，故逐值 like 后 OR 起来。
+    -->
+    <sql id="COMPARE_PARAMETER">
+        <where>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="thresholdFlag != null and thresholdFlag != ''">
+                and t.threshold_flag = #{thresholdFlag}
+            </if>
+            <if test="costFileType != null and costFileType != ''">
+                and exists (select 1 from t_sw_project pf
+                            where pf.id = t.project_id and pf.cost_file_type = #{costFileType})
+            </if>
+            <if test="hitDimensions != null and hitDimensions.size() &gt; 0">
+                and (
+                <foreach collection="hitDimensions" item="dim" separator=" or ">
+                    t.hit_dimensions like concat('%', #{dim}, '%')
+                </foreach>
+                )
+            </if>
+        </where>
+    </sql>
+
+    <!-- 材料明细投影：只取需求 UC-001「装置性材料明细」列表字段（设计 §5.2.2） -->
+    <sql id="MATERIAL_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id               AS id,
+            t.project_id       AS projectId,
+            t.material_name    AS materialName,
+            t.matched_name     AS matchedName,
+            t.unit             AS unit,
+            t.quantity         AS quantity,
+            t.unit_price       AS unitPrice,
+            t.total_price      AS totalPrice,
+            t.std_price        AS stdPrice,
+            t.std_total_price  AS stdTotalPrice,
+            t.price_diff       AS priceDiff,
+            t.match_status     AS matchStatus
+        FROM t_sw_material_item t
+
+        ]]>
+    </sql>
+
+    <!-- 材料明细筛选条件（设计 §5.2.2）：projectId 必填，matchStatus 精确，materialName 模糊 -->
+    <sql id="MATERIAL_PARAMETER">
+        <where>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="matchStatus != null and matchStatus != ''">
+                and t.match_status = #{matchStatus}
+            </if>
+            <if test="materialName != null and materialName != ''">
+                and t.material_name like concat('%', #{materialName}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        工程导出投影：t_sw_project + 该工程在 t_sw_compare_detail 的行数。
+        matchedJobCount 即需求所称「已匹配作业数」（05 册每个已匹配作业写一行明细），
+        门禁 BR-003 与弹窗的「为 0 时提示无内容」都用这一列，口径唯一。
+    -->
+    <sql id="PROJECT_EXPORT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            p.id             AS projectId,
+            p.project_name   AS projectName,
+            p.cost_file_type AS costFileType,
+            p.process_status AS processStatus,
+            (SELECT COUNT(1) FROM t_sw_compare_detail d WHERE d.project_id = p.id) AS matchedJobCount
+        FROM t_sw_project p
+
+        ]]>
+    </sql>
+
+    <!-- 可导出工程过滤：process_status = DONE 且存在对比明细（= matchedJobCount > 0，BR-003） -->
+    <sql id="EXPORTABLE_PARAMETER">
+        <where>
+            p.process_status = 'DONE'
+            and exists (select 1 from t_sw_compare_detail d2 where d2.project_id = p.id)
+            <if test="projectName != null and projectName != ''">
+                and p.project_name like concat('%', #{projectName}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 全部工程过滤：门禁取数用，不过滤状态——「被排除清单」需要知道未完成的工程有哪些 -->
+    <sql id="ALL_PROJECT_PARAMETER">
+        <where>
+            <if test="projectName != null and projectName != ''">
+                and p.project_name like concat('%', #{projectName}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 作业对比汇总表：分页查询（设计 §5.2.1 接口 1） -->
+    <select id="selectComparePage" resultType="com.bw.biz.compare.model.SwCompareDetail"
+            parameterType="com.bw.biz.result.dto.CompareQueryParam">
+        <include refid="COMPARE_CONTENT"/>
+        <include refid="COMPARE_PARAMETER"/>
+        <include refid="COMPARE_ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 作业对比汇总表：分页总数，条件段与 selectComparePage 完全一致（同一口径） -->
+    <select id="countCompare" resultType="java.lang.Integer"
+            parameterType="com.bw.biz.result.dto.CompareQueryParam">
+        select count(*) from t_sw_compare_detail t
+        <include refid="COMPARE_PARAMETER"/>
+    </select>
+
+    <!--
+        作业对比汇总表：单工程全量取数（导出用，设计 §5.2.3 / §5.2.5）。
+        不分页——导出必须拿到该工程全部落库值；调用方按「一工程一次查询」循环，
+        内存上界就是单工程明细行数，同时天然形成后台导出的逐工程进度节拍。
+    -->
+    <select id="selectCompareByProject" resultType="com.bw.biz.compare.model.SwCompareDetail"
+            parameterType="com.bw.biz.result.dto.CompareQueryParam">
+        <include refid="COMPARE_CONTENT"/>
+        <include refid="COMPARE_PARAMETER"/>
+        <include refid="COMPARE_ORDERBY"/>
+    </select>
+
+    <!-- 装置性材料明细：分页查询（设计 §5.2.2 接口 2） -->
+    <select id="selectMaterialPage" resultType="com.bw.biz.material.model.SwMaterialItem"
+            parameterType="com.bw.biz.result.dto.MaterialQueryParam">
+        <include refid="MATERIAL_CONTENT"/>
+        <include refid="MATERIAL_PARAMETER"/>
+        ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 装置性材料明细：分页总数，条件段与 selectMaterialPage 完全一致 -->
+    <select id="countMaterial" resultType="java.lang.Integer"
+            parameterType="com.bw.biz.result.dto.MaterialQueryParam">
+        select count(*) from t_sw_material_item t
+        <include refid="MATERIAL_PARAMETER"/>
+    </select>
+
+    <!-- 装置性材料明细：单工程全量取数（导出用，不分页） -->
+    <select id="selectMaterialByProject" resultType="com.bw.biz.material.model.SwMaterialItem"
+            parameterType="com.bw.biz.result.dto.MaterialQueryParam">
+        <include refid="MATERIAL_CONTENT"/>
+        <include refid="MATERIAL_PARAMETER"/>
+        ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC
+    </select>
+
+    <!-- 可导出工程清单：分页（设计 §5.2.7 接口 7），固定按创建时间倒序，不接受排序入参 -->
+    <select id="selectExportableProjects" resultType="com.bw.biz.result.dto.ExportableProjectRow"
+            parameterType="com.bw.biz.result.dto.ProjectQueryParam">
+        <include refid="PROJECT_EXPORT_CONTENT"/>
+        <include refid="EXPORTABLE_PARAMETER"/>
+        ORDER BY p.create_time DESC, p.id ASC
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 可导出工程清单：分页总数 -->
+    <select id="countExportableProjects" resultType="java.lang.Integer"
+            parameterType="com.bw.biz.result.dto.ProjectQueryParam">
+        select count(*) from t_sw_project p
+        <include refid="EXPORTABLE_PARAMETER"/>
+    </select>
+
+    <!--
+        门禁取数：全部工程 + 各自的已匹配作业数（不分页，按 import 上限 500 条量级设计）。
+        过滤与「被排除清单」判定放在 Java 层完成，是为了让 BR-003 的三条规则
+        （状态必须 DONE、已匹配数必须 > 0、造价文件类型必须匹配）在**一处**可单测，
+        而不是散在 SQL 的 exists 子查询里。
+    -->
+    <select id="selectAllProjectExportRows" resultType="com.bw.biz.result.dto.ExportableProjectRow"
+            parameterType="com.bw.biz.result.dto.ProjectQueryParam">
+        <include refid="PROJECT_EXPORT_CONTENT"/>
+        <include refid="ALL_PROJECT_PARAMETER"/>
+        ORDER BY p.create_time DESC, p.id ASC
+    </select>
+
+    <!--
+        单工程门禁取数：按主键取一个工程的状态与已匹配作业数（设计 §5.2.5 校验 1）。
+        单工程导出只需要这一个工程的信息，无需走全量取数；工程不存在时返回空，
+        由服务层转成「工程不存在」的业务提示。
+    -->
+    <select id="selectProjectExportRow" resultType="com.bw.biz.result.dto.ExportableProjectRow"
+            parameterType="java.lang.String">
+        <include refid="PROJECT_EXPORT_CONTENT"/>
+        WHERE p.id = #{projectId}
+    </select>
+
+</mapper>

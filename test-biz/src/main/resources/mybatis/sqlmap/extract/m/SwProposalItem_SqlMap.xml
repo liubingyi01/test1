@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwProposalItem">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：默认按原文序号升序，保证与正文顺序一致（设计 §5.2.5） -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.row_no ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id             AS id,
+            t.project_id     AS projectId,
+            t.source_file_id AS sourceFileId,
+            t.work_item      AS workItem,
+            t.keyword        AS keyword,
+            t.work_qty       AS workQty,
+            t.work_unit      AS workUnit,
+            t.source_text    AS sourceText,
+            t.data_issue     AS dataIssue,
+            t.row_no         AS rowNo,
+            t.creator        AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time    AS createTime,
+            t.update_time    AS updateTime
+        FROM t_sw_proposal_item t
+
+        ]]>
+    </sql>
+
+    <!--
+        工作量条目列表查询条件（设计 §5.2.5）：
+        projectId 等值、workItem 模糊。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="sourceFileId != null and sourceFileId != ''">
+                and t.source_file_id = #{sourceFileId}
+            </if>
+            <if test="workItem != null and workItem != ''">
+                and t.work_item like concat('%', #{workItem}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条工作量条目 -->
+    <select id="selectByPrimaryKey" resultType="swProposalItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询工作量条目 -->
+    <select id="selectByPrimaryKeys" resultType="swProposalItem" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按工程查询该工程全部工作量条目（按原文序号升序） -->
+    <select id="selectByProjectId" resultType="swProposalItem" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value}
+        ORDER BY t.row_no ASC, t.id ASC
+    </select>
+
+    <!-- 按工程统计工作量条目数 -->
+    <select id="countByProjectId" resultType="java.lang.Integer" parameterType="java.lang.String">
+        select count(*) from t_sw_proposal_item t where t.project_id = #{value}
+    </select>
+
+    <!-- 新增工作量条目 -->
+    <insert id="insert" parameterType="swProposalItem">
+        INSERT INTO t_sw_proposal_item
+            (id, project_id, source_file_id, work_item, keyword, work_qty, work_unit,
+             source_text, data_issue, row_no, creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId},
+             #{sourceFileId,jdbcType=VARCHAR}, #{workItem,jdbcType=VARCHAR},
+             #{keyword,jdbcType=VARCHAR}, #{workQty,jdbcType=DECIMAL},
+             #{workUnit,jdbcType=VARCHAR}, #{sourceText,jdbcType=VARCHAR},
+             #{dataIssue,jdbcType=VARCHAR}, #{rowNo,jdbcType=INTEGER},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入工作量条目 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_proposal_item
+            (id, project_id, source_file_id, work_item, keyword, work_qty, work_unit,
+             source_text, data_issue, row_no, creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId},
+             #{item.sourceFileId,jdbcType=VARCHAR}, #{item.workItem,jdbcType=VARCHAR},
+             #{item.keyword,jdbcType=VARCHAR}, #{item.workQty,jdbcType=DECIMAL},
+             #{item.workUnit,jdbcType=VARCHAR}, #{item.sourceText,jdbcType=VARCHAR},
+             #{item.dataIssue,jdbcType=VARCHAR}, #{item.rowNo,jdbcType=INTEGER},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除工作量条目（仅主键条件，属完整条件删除） -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_proposal_item where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除工作量条目 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_proposal_item where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部工作量条目（设计 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_proposal_item where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除工作量条目：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swProposalItem">
+        delete t from t_sw_proposal_item t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：提取结果首版不提供人工修正，保留语句以符合模板惯例 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swProposalItem">
+        update t_sw_proposal_item
+        <set>
+            <if test="projectId != null">project_id = #{projectId},</if>
+            <if test="sourceFileId != null">source_file_id = #{sourceFileId,jdbcType=VARCHAR},</if>
+            <if test="workItem != null">work_item = #{workItem,jdbcType=VARCHAR},</if>
+            <if test="keyword != null">keyword = #{keyword,jdbcType=VARCHAR},</if>
+            <if test="workQty != null">work_qty = #{workQty,jdbcType=DECIMAL},</if>
+            <if test="workUnit != null">work_unit = #{workUnit,jdbcType=VARCHAR},</if>
+            <if test="sourceText != null">source_text = #{sourceText,jdbcType=VARCHAR},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="rowNo != null">row_no = #{rowNo,jdbcType=INTEGER},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询工作量条目列表 -->
+    <select id="selectByExample" resultType="swProposalItem" parameterType="swProposalItem">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swProposalItem">
+        select count(*) from t_sw_proposal_item t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swProposalItem" parameterType="swProposalItem">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量按主键选择性更新工作量条目 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_proposal_item
+            <set>
+                <if test="item.sourceFileId != null">source_file_id = #{item.sourceFileId,jdbcType=VARCHAR},</if>
+                <if test="item.workItem != null">work_item = #{item.workItem,jdbcType=VARCHAR},</if>
+                <if test="item.keyword != null">keyword = #{item.keyword,jdbcType=VARCHAR},</if>
+                <if test="item.workQty != null">work_qty = #{item.workQty,jdbcType=DECIMAL},</if>
+                <if test="item.workUnit != null">work_unit = #{item.workUnit,jdbcType=VARCHAR},</if>
+                <if test="item.sourceText != null">source_text = #{item.sourceText,jdbcType=VARCHAR},</if>
+                <if test="item.dataIssue != null">data_issue = #{item.dataIssue,jdbcType=VARCHAR},</if>
+                <if test="item.rowNo != null">row_no = #{item.rowNo,jdbcType=INTEGER},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

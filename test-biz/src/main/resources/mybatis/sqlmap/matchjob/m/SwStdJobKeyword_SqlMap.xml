@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwStdJobKeyword">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!-- 排序：关键字长度降序（BR-005 取最长）+ priority 升序（同长度排序号）+ 主键保证稳定 -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY CHAR_LENGTH(t.keyword) DESC, t.priority ASC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表（设计 03 §4.2 逐列） -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id              AS id,
+            t.keyword         AS keyword,
+            t.job_id          AS jobId,
+            t.priority        AS priority,
+            t.creator         AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time     AS createTime,
+            t.update_time     AS updateTime
+        FROM t_sw_std_job_keyword t
+
+        ]]>
+    </sql>
+
+    <!-- 关键字查询条件：keyword 模糊、jobId 精确 -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="jobId != null and jobId != ''">
+                and t.job_id = #{jobId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                and t.keyword like concat('%', #{keyword}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        全量加载关键字库：供 sw:stdjob:all 缓存装载与 BR-005 内存最长匹配使用。
+        排序按「长度降序 + priority 升序」，调用方可直接按序取首个命中即最长解。
+    -->
+    <select id="selectAll" resultType="swStdJobKeyword">
+        <include refid="SELECT_CONTENT"/>
+        ORDER BY CHAR_LENGTH(t.keyword) DESC, t.priority ASC, t.id ASC
+    </select>
+
+    <!-- 按作业条目 ID 集合查询其全部关键字 -->
+    <select id="selectByJobIds" resultType="swStdJobKeyword" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.job_id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        ORDER BY CHAR_LENGTH(t.keyword) DESC, t.priority ASC, t.id ASC
+    </select>
+
+    <!-- 按主键查询单条关键字 -->
+    <select id="selectByPrimaryKey" resultType="swStdJobKeyword" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 条件查询关键字列表 -->
+    <select id="selectByExample" resultType="swStdJobKeyword" parameterType="swStdJobKeyword">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swStdJobKeyword">
+        select count(*) from t_sw_std_job_keyword t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询 -->
+    <select id="selectByPage" resultType="swStdJobKeyword" parameterType="swStdJobKeyword">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 新增关键字：仅供关键字库增量导入使用 -->
+    <insert id="insert" parameterType="swStdJobKeyword">
+        INSERT INTO t_sw_std_job_keyword
+            (id, keyword, job_id, priority, creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{keyword}, #{jobId}, #{priority,jdbcType=INTEGER},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入关键字 -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_std_job_keyword
+            (id, keyword, job_id, priority, creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.keyword}, #{item.jobId}, #{item.priority,jdbcType=INTEGER},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_std_job_keyword where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_std_job_keyword where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 按条件删除：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swStdJobKeyword">
+        delete t from t_sw_std_job_keyword t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swStdJobKeyword">
+        update t_sw_std_job_keyword
+        <set>
+            <if test="keyword != null">keyword = #{keyword,jdbcType=VARCHAR},</if>
+            <if test="jobId != null">job_id = #{jobId,jdbcType=VARCHAR},</if>
+            <if test="priority != null">priority = #{priority,jdbcType=INTEGER},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>

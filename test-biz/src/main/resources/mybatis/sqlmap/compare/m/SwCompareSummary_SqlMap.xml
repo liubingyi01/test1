@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwCompareSummary">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!--
+        排序：默认按汇总维度与差额绝对值降序，保证四类并列且先看到高差额对象（设计 §5.2.4）。
+        ${sortName} 为原样拼接，必须由 Controller 先经 SortParamSanitizer 白名单净化。
+    -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.summary_type ASC, t.cost_diff DESC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id             AS id,
+            t.project_id     AS projectId,
+            t.summary_type   AS summaryType,
+            t.object_key     AS objectKey,
+            t.object_name    AS objectName,
+            t.engineer_total AS engineerTotal,
+            t.standard_total AS standardTotal,
+            t.cost_diff      AS costDiff,
+            t.diff_pct       AS diffPct,
+            t.item_count     AS itemCount,
+            t.data_issue     AS dataIssue,
+            t.creator        AS creator,
+            t.creator_user_id AS creatorUserId,
+            t.create_time    AS createTime,
+            t.update_time    AS updateTime
+        FROM t_sw_compare_summary t
+
+        ]]>
+    </sql>
+
+    <!--
+        成本汇总列表查询条件（设计 §5.2.4）：
+        projectId / summaryType / objectKey 精确；
+        projectName 为工程名称模糊，需 join 01 的 t_sw_project（本表不存工程名称）。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="summaryType != null and summaryType != ''">
+                and t.summary_type = #{summaryType}
+            </if>
+            <if test="objectKey != null and objectKey != ''">
+                and t.object_key = #{objectKey}
+            </if>
+            <if test="projectName != null and projectName != ''">
+                and exists (
+                    select 1 from t_sw_project p
+                    where p.id = t.project_id
+                      and p.project_name like concat('%', #{projectName}, '%')
+                )
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条成本汇总 -->
+    <select id="selectByPrimaryKey" resultType="swCompareSummary" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询成本汇总 -->
+    <select id="selectByPrimaryKeys" resultType="swCompareSummary" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按工程查询全部成本汇总（重算回执统计四类汇总行数用） -->
+    <select id="selectByProjectId" resultType="swCompareSummary" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value}
+        ORDER BY t.summary_type ASC, t.object_key ASC, t.id ASC
+    </select>
+
+    <!-- 新增成本汇总 -->
+    <insert id="insert" parameterType="swCompareSummary">
+        INSERT INTO t_sw_compare_summary
+            (id, project_id, summary_type, object_key, object_name,
+             engineer_total, standard_total, cost_diff, diff_pct, item_count, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{summaryType},
+             #{objectKey,jdbcType=VARCHAR}, #{objectName,jdbcType=VARCHAR},
+             #{engineerTotal,jdbcType=DECIMAL}, #{standardTotal,jdbcType=DECIMAL},
+             #{costDiff,jdbcType=DECIMAL}, #{diffPct,jdbcType=DECIMAL},
+             #{itemCount,jdbcType=INTEGER}, #{dataIssue,jdbcType=VARCHAR},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入成本汇总（四类各自一批，设计 §3.3 性能要求） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_compare_summary
+            (id, project_id, summary_type, object_key, object_name,
+             engineer_total, standard_total, cost_diff, diff_pct, item_count, data_issue,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.summaryType},
+             #{item.objectKey,jdbcType=VARCHAR}, #{item.objectName,jdbcType=VARCHAR},
+             #{item.engineerTotal,jdbcType=DECIMAL}, #{item.standardTotal,jdbcType=DECIMAL},
+             #{item.costDiff,jdbcType=DECIMAL}, #{item.diffPct,jdbcType=DECIMAL},
+             #{item.itemCount,jdbcType=INTEGER}, #{item.dataIssue,jdbcType=VARCHAR},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除成本汇总 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_compare_summary where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除成本汇总 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_compare_summary where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部成本汇总（设计 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_compare_summary where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除成本汇总：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swCompareSummary">
+        delete t from t_sw_compare_summary t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：重算走「先删后插」，本语句保留以符合模板惯例 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swCompareSummary">
+        update t_sw_compare_summary
+        <set>
+            <if test="objectName != null">object_name = #{objectName,jdbcType=VARCHAR},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 条件查询成本汇总列表 -->
+    <select id="selectByExample" resultType="swCompareSummary" parameterType="swCompareSummary">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swCompareSummary">
+        select count(*) from t_sw_compare_summary t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（成本对比汇总页，设计 §5.2.4） -->
+    <select id="selectByPage" resultType="swCompareSummary" parameterType="swCompareSummary">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量按主键选择性更新成本汇总 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_compare_summary
+            <set>
+                <if test="item.objectName != null">object_name = #{item.objectName,jdbcType=VARCHAR},</if>
+                <if test="item.dataIssue != null">data_issue = #{item.dataIssue,jdbcType=VARCHAR},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

@@ -45,8 +45,10 @@ spring:
   servlet:
     multipart:
       resolve-lazily: false
-      max-file-size: 100000000
-      max-request-size: 100000000
+      # LARI-13（Slice S1）：按需求 §6.2 由 95MB 提升至 200MB；单次请求上限提至 2GB，
+      # 否则「批量导入大文件」验收标准无法通过（设计 01 §14-5，G2 传递必做项）
+      max-file-size: 209715200
+      max-request-size: 2147483648
       enabled: true
 mybatis:
   mapper-locations: classpath*:mybatis/sqlmap/**/${bwapp.sys.mybatis.mapdir}/*.xml,classpath*:mybatis/sqlmap/**/${bwapp.sys.mybatis.mapdir}/**/*.xml,classpath*:/META-INF/modeler-mybatis-mappings/*.xml

@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="nameSpace_SwCompareDetail">
+
+    <!-- 分页起始：MySQL 方言占位，实际分页由 PAGING_END 的 LIMIT 完成 -->
+    <sql id="PAGING_START">
+        <![CDATA[
+
+        ]]>
+    </sql>
+
+    <!-- 分页结束：依赖 BaseModel 的 beginNum / pageSize（pageSize 由服务端夹逼在 1~100） -->
+    <sql id="PAGING_END">
+        <![CDATA[
+
+            LIMIT #{beginNum},#{pageSize}
+
+        ]]>
+    </sql>
+
+    <!--
+        排序：默认按超阈值优先、差异合计降序，保证复核人员先看到高风险行（设计 §5.2.2）。
+        ${sortName} 为原样拼接，必须由 Controller 先经 SortParamSanitizer 白名单净化。
+    -->
+    <sql id="ORDERBY">
+        <choose>
+            <when test="sortName!=null and sortName!=''">
+                ORDER BY ${sortName} ${sortOrder}
+            </when>
+            <otherwise>
+                ORDER BY t.threshold_flag ASC, t.diff_total DESC, t.id ASC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 查询字段与来源表 -->
+    <sql id="SELECT_CONTENT">
+        <![CDATA[
+
+        SELECT
+            t.id               AS id,
+            t.project_id       AS projectId,
+            t.job_match_id     AS jobMatchId,
+            t.job_name         AS jobName,
+            t.device_unit      AS deviceUnit,
+            t.quota_code       AS quotaCode,
+            t.job_labor        AS jobLabor,
+            t.job_material     AS jobMaterial,
+            t.job_machine      AS jobMachine,
+            t.job_total        AS jobTotal,
+            t.quota_labor      AS quotaLabor,
+            t.quota_material   AS quotaMaterial,
+            t.quota_machine    AS quotaMachine,
+            t.quota_total      AS quotaTotal,
+            t.diff_labor       AS diffLabor,
+            t.diff_material    AS diffMaterial,
+            t.diff_machine     AS diffMachine,
+            t.diff_total       AS diffTotal,
+            t.threshold_flag   AS thresholdFlag,
+            t.hit_dimensions   AS hitDimensions,
+            t.threshold_value  AS thresholdValue,
+            t.diff_reason      AS diffReason,
+            t.reason_editor_id AS reasonEditorId,
+            t.reason_editor    AS reasonEditor,
+            t.reason_edit_time AS reasonEditTime,
+            t.data_issue       AS dataIssue,
+            t.version          AS version,
+            t.creator          AS creator,
+            t.creator_user_id  AS creatorUserId,
+            t.create_time      AS createTime,
+            t.update_time      AS updateTime
+        FROM t_sw_compare_detail t
+
+        ]]>
+    </sql>
+
+    <!--
+        对比明细列表查询条件（设计 §5.2.2）：
+        projectId / thresholdFlag / quotaCode 精确，jobName 模糊；
+        hitDimension 为多值筛选（字典 SW_DIFF_DIMENSION），任一命中即返回——
+        因库中以「、」分隔存多值，故作 like 匹配。
+    -->
+    <sql id="SELECT_PARAMETER">
+        <where>
+            <if test="id != null and id != ''">
+                and t.id = #{id}
+            </if>
+            <if test="projectId != null and projectId != ''">
+                and t.project_id = #{projectId}
+            </if>
+            <if test="jobMatchId != null and jobMatchId != ''">
+                and t.job_match_id = #{jobMatchId}
+            </if>
+            <if test="thresholdFlag != null and thresholdFlag != ''">
+                and t.threshold_flag = #{thresholdFlag}
+            </if>
+            <if test="hitDimension != null and hitDimension != ''">
+                and t.hit_dimensions like concat('%', #{hitDimension}, '%')
+            </if>
+            <if test="jobName != null and jobName != ''">
+                and t.job_name like concat('%', #{jobName}, '%')
+            </if>
+            <if test="quotaCode != null and quotaCode != ''">
+                and t.quota_code = #{quotaCode}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 按主键查询单条对比明细 -->
+    <select id="selectByPrimaryKey" resultType="swCompareDetail" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.id = #{value}
+    </select>
+
+    <!-- 按主键集合批量查询对比明细 -->
+    <select id="selectByPrimaryKeys" resultType="swCompareDetail" parameterType="java.util.List">
+        <include refid="SELECT_CONTENT"/>
+        where t.id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 按工程查询全部对比明细（重算前快照差异原因用，BR-011） -->
+    <select id="selectByProjectId" resultType="swCompareDetail" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value}
+        ORDER BY t.job_match_id ASC, t.id ASC
+    </select>
+
+    <!--
+        超阈值明细清单（设计 §5.2.8）：
+        条件固定为 threshold_flag = 'OVER_THRESHOLD'，与 UC-002 的筛选口径一致；
+        无任何超阈值记录时返回空集，由前端显示空态（需求「本工程无超阈值差异」）。
+    -->
+    <select id="selectOverThreshold" resultType="swCompareDetail" parameterType="java.lang.String">
+        <include refid="SELECT_CONTENT"/>
+        where t.project_id = #{value} and t.threshold_flag = 'OVER_THRESHOLD'
+        ORDER BY t.diff_total DESC, t.id ASC
+    </select>
+
+    <!-- 新增对比明细 -->
+    <insert id="insert" parameterType="swCompareDetail">
+        INSERT INTO t_sw_compare_detail
+            (id, project_id, job_match_id, job_name, device_unit, quota_code,
+             job_labor, job_material, job_machine, job_total,
+             quota_labor, quota_material, quota_machine, quota_total,
+             diff_labor, diff_material, diff_machine, diff_total,
+             threshold_flag, hit_dimensions, threshold_value,
+             diff_reason, reason_editor_id, reason_editor, reason_edit_time,
+             data_issue, version,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+            (#{id}, #{projectId}, #{jobMatchId}, #{jobName,jdbcType=VARCHAR},
+             #{deviceUnit,jdbcType=VARCHAR}, #{quotaCode,jdbcType=VARCHAR},
+             #{jobLabor,jdbcType=DECIMAL}, #{jobMaterial,jdbcType=DECIMAL},
+             #{jobMachine,jdbcType=DECIMAL}, #{jobTotal,jdbcType=DECIMAL},
+             #{quotaLabor,jdbcType=DECIMAL}, #{quotaMaterial,jdbcType=DECIMAL},
+             #{quotaMachine,jdbcType=DECIMAL}, #{quotaTotal,jdbcType=DECIMAL},
+             #{diffLabor,jdbcType=DECIMAL}, #{diffMaterial,jdbcType=DECIMAL},
+             #{diffMachine,jdbcType=DECIMAL}, #{diffTotal,jdbcType=DECIMAL},
+             #{thresholdFlag}, #{hitDimensions,jdbcType=VARCHAR}, #{thresholdValue,jdbcType=DECIMAL},
+             #{diffReason,jdbcType=VARCHAR}, #{reasonEditorId,jdbcType=VARCHAR},
+             #{reasonEditor,jdbcType=VARCHAR}, #{reasonEditTime,jdbcType=TIMESTAMP},
+             #{dataIssue,jdbcType=VARCHAR}, #{version,jdbcType=INTEGER},
+             #{creator,jdbcType=VARCHAR}, #{creatorUserId,jdbcType=VARCHAR},
+             #{createTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 批量插入对比明细（每 500 行一批，设计 §3.3 性能要求） -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO t_sw_compare_detail
+            (id, project_id, job_match_id, job_name, device_unit, quota_code,
+             job_labor, job_material, job_machine, job_total,
+             quota_labor, quota_material, quota_machine, quota_total,
+             diff_labor, diff_material, diff_machine, diff_total,
+             threshold_flag, hit_dimensions, threshold_value,
+             diff_reason, reason_editor_id, reason_editor, reason_edit_time,
+             data_issue, version,
+             creator, creator_user_id, create_time, update_time)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.projectId}, #{item.jobMatchId}, #{item.jobName,jdbcType=VARCHAR},
+             #{item.deviceUnit,jdbcType=VARCHAR}, #{item.quotaCode,jdbcType=VARCHAR},
+             #{item.jobLabor,jdbcType=DECIMAL}, #{item.jobMaterial,jdbcType=DECIMAL},
+             #{item.jobMachine,jdbcType=DECIMAL}, #{item.jobTotal,jdbcType=DECIMAL},
+             #{item.quotaLabor,jdbcType=DECIMAL}, #{item.quotaMaterial,jdbcType=DECIMAL},
+             #{item.quotaMachine,jdbcType=DECIMAL}, #{item.quotaTotal,jdbcType=DECIMAL},
+             #{item.diffLabor,jdbcType=DECIMAL}, #{item.diffMaterial,jdbcType=DECIMAL},
+             #{item.diffMachine,jdbcType=DECIMAL}, #{item.diffTotal,jdbcType=DECIMAL},
+             #{item.thresholdFlag}, #{item.hitDimensions,jdbcType=VARCHAR},
+             #{item.thresholdValue,jdbcType=DECIMAL},
+             #{item.diffReason,jdbcType=VARCHAR}, #{item.reasonEditorId,jdbcType=VARCHAR},
+             #{item.reasonEditor,jdbcType=VARCHAR}, #{item.reasonEditTime,jdbcType=TIMESTAMP},
+             #{item.dataIssue,jdbcType=VARCHAR}, #{item.version,jdbcType=INTEGER},
+             #{item.creator,jdbcType=VARCHAR}, #{item.creatorUserId,jdbcType=VARCHAR},
+             #{item.createTime,jdbcType=TIMESTAMP}, #{item.updateTime,jdbcType=TIMESTAMP})
+        </foreach>
+    </insert>
+
+    <!-- 按主键物理删除对比明细 -->
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.String">
+        delete from t_sw_compare_detail where id = #{value}
+    </delete>
+
+    <!-- 按主键集合批量删除对比明细 -->
+    <delete id="deleteByPrimaryKeys" parameterType="java.util.List">
+        delete from t_sw_compare_detail where id in
+        <foreach collection="list" index="index" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!--
+        按工程物理删除该工程全部对比明细（设计 §3.3 ① 先删后插的「删」）：
+        入参为工程 ID 字符串；调用方须与后续插入同处一个事务。
+    -->
+    <delete id="deleteByProjectId" parameterType="java.lang.String">
+        delete from t_sw_compare_detail where project_id = #{value}
+    </delete>
+
+    <!-- 按条件删除对比明细：由 SELECT_PARAMETER 保证条件有效 -->
+    <delete id="deleteByExample" parameterType="swCompareDetail">
+        delete t from t_sw_compare_detail t
+        <include refid="SELECT_PARAMETER"/>
+    </delete>
+
+    <!-- 按主键选择性更新：重算走「先删后插」，本语句保留以符合模板惯例 -->
+    <update id="updateByPrimaryKeySelective" parameterType="swCompareDetail">
+        update t_sw_compare_detail
+        <set>
+            <if test="jobName != null">job_name = #{jobName,jdbcType=VARCHAR},</if>
+            <if test="deviceUnit != null">device_unit = #{deviceUnit,jdbcType=VARCHAR},</if>
+            <if test="quotaCode != null">quota_code = #{quotaCode,jdbcType=VARCHAR},</if>
+            <if test="diffReason != null">diff_reason = #{diffReason,jdbcType=VARCHAR},</if>
+            <if test="dataIssue != null">data_issue = #{dataIssue,jdbcType=VARCHAR},</if>
+            <if test="updateTime != null">update_time = #{updateTime,jdbcType=TIMESTAMP},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!--
+        乐观锁更新差异原因（设计 §5.2.6 / §3.3 ⑥）：
+        where 条件同时限定 id 与旧 version，命中才自增 version。
+        返回 0 由调用方回查区分「行不存在」与「版本冲突」。
+    -->
+    <update id="updateReason" parameterType="java.util.Map">
+        update t_sw_compare_detail
+        set diff_reason      = #{diffReason,jdbcType=VARCHAR},
+            reason_editor_id = #{editorId,jdbcType=VARCHAR},
+            reason_editor    = #{editorName,jdbcType=VARCHAR},
+            reason_edit_time = #{editTime,jdbcType=TIMESTAMP},
+            version          = version + 1,
+            update_time      = #{editTime,jdbcType=TIMESTAMP}
+        where id = #{detailId} and version = #{version}
+    </update>
+
+    <!-- 条件查询对比明细列表 -->
+    <select id="selectByExample" resultType="swCompareDetail" parameterType="swCompareDetail">
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+    </select>
+
+    <!-- 条件计数：分页总数口径与 selectByPage 完全一致 -->
+    <select id="countByExample" resultType="java.lang.Integer" parameterType="swCompareDetail">
+        select count(*) from t_sw_compare_detail t
+        <include refid="SELECT_PARAMETER"/>
+    </select>
+
+    <!-- 条件分页查询（对比明细页，设计 §5.2.2） -->
+    <select id="selectByPage" resultType="swCompareDetail" parameterType="swCompareDetail">
+        <include refid="PAGING_START"/>
+        <include refid="SELECT_CONTENT"/>
+        <include refid="SELECT_PARAMETER"/>
+        <include refid="ORDERBY"/>
+        <include refid="PAGING_END"/>
+    </select>
+
+    <!-- 批量按主键选择性更新对比明细 -->
+    <update id="batchUpdateByPrimaryKeySelective" parameterType="java.util.List">
+        <foreach collection="list" item="item" separator=";">
+            update t_sw_compare_detail
+            <set>
+                <if test="item.diffReason != null">diff_reason = #{item.diffReason,jdbcType=VARCHAR},</if>
+                <if test="item.dataIssue != null">data_issue = #{item.dataIssue,jdbcType=VARCHAR},</if>
+                <if test="item.updateTime != null">update_time = #{item.updateTime,jdbcType=TIMESTAMP},</if>
+            </set>
+            where id = #{item.id}
+        </foreach>
+    </update>
+
+</mapper>

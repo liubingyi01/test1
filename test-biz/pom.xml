@@ -25,6 +25,15 @@
             <groupId>com.bw.boot</groupId>
             <artifactId>bw-spring-boot-starter</artifactId>
         </dependency>
+        <!--
+            附件组件（业务侧）：提供 IAttachFileInfoService，用于把送审文件持久化到
+            bw_attr_file 并按其 attId 取回文件流（设计 01 §6.3 附件补充契约、
+            设计 02 §3.3「提取由 01 的异步线程池在链路中顺序调用」需要跨进程读取同一份文件）。
+        -->
+        <dependency>
+            <groupId>com.bw.attachment</groupId>
+            <artifactId>bw-attachment-core</artifactId>
+        </dependency>
         <!-- 单元测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
