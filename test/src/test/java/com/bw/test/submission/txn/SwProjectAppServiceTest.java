@@ -95,12 +95,12 @@ public class SwProjectAppServiceTest {
     }
 
     /**
-     * 页码小于 1 时按第 1 页处理，beginNum 归零。
+     * 页码 {@code pageOffset} 小于 1（框架 setter 归一为 1）时按第 1 页处理，行偏移归零。
      */
     @Test
     public void shouldResetInvalidPageNo() {
         SwProject query = new SwProject();
-        query.setBeginNum(Integer.valueOf(-5));
+        query.setPageOffset(Integer.valueOf(-5));
         query.setPageSize(Integer.valueOf(10));
         when(swProjectService.queryCount(any(SwProject.class))).thenReturn(0);
         when(swProjectService.queryPage(any(SwProject.class))).thenReturn(new ArrayList<SwProject>());
@@ -108,6 +108,23 @@ public class SwProjectAppServiceTest {
         appService.loadProjects(query);
 
         assertEquals(Integer.valueOf(0), query.getBeginNum());
+    }
+
+    /**
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=10} → 折算
+     * {@code beginNum=10}，第 2 页不得再返回第 1 页的内容。
+     */
+    @Test
+    public void shouldConvertPageOffsetToRowOffset() {
+        SwProject query = new SwProject();
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(10));
+        when(swProjectService.queryCount(any(SwProject.class))).thenReturn(0);
+        when(swProjectService.queryPage(any(SwProject.class))).thenReturn(new ArrayList<SwProject>());
+
+        appService.loadProjects(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", Integer.valueOf(10), query.getBeginNum());
     }
 
     /**

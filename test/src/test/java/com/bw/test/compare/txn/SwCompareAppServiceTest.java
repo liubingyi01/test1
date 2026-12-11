@@ -642,12 +642,12 @@ public class SwCompareAppServiceTest {
     }
 
     /**
-     * 设计 §5.2.2：{@code pageNo} 小于 1 时按 1 处理。
+     * 设计 §5.2.2（R1-1 口径）：{@code pageOffset} 小于 1（框架 setter 归一为 1）时按第 1 页处理。
      */
     @Test
     public void shouldTreatNonPositivePageAsFirstPage() {
         SwCompareDetail query = new SwCompareDetail();
-        query.setBeginNum(Integer.valueOf(-3));
+        query.setPageOffset(Integer.valueOf(-3));
         query.setPageSize(Integer.valueOf(20));
         when(swCompareDetailService.queryCount(any(SwCompareDetail.class))).thenReturn(0);
         when(swCompareDetailService.queryPage(any(SwCompareDetail.class)))
@@ -656,6 +656,24 @@ public class SwCompareAppServiceTest {
         appService.loadDetails(query);
 
         assertEquals(Integer.valueOf(0), query.getBeginNum());
+    }
+
+    /**
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=20} → 折算 {@code beginNum=20}。
+     */
+    @Test
+    public void shouldConvertDetailPageOffsetToRowOffset() {
+        SwCompareDetail query = new SwCompareDetail();
+        query.setProjectId("p1");
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(20));
+        when(swCompareDetailService.queryCount(any(SwCompareDetail.class))).thenReturn(0);
+        when(swCompareDetailService.queryPage(any(SwCompareDetail.class)))
+                .thenReturn(new ArrayList<SwCompareDetail>());
+
+        appService.loadDetails(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", Integer.valueOf(20), query.getBeginNum());
     }
 
     // ==================== 辅助方法 ====================

@@ -74,9 +74,9 @@ public class SwQuotaController extends ExtendController<SwQuotaItem> {
      *
      * <p><b>入参契约不变</b>：沿用 {@code @RequestBody SwQuotaItem}，前端 URL 与入参不受影响；
      * {@code projectId} 精确、{@code sourceTable} 精确、{@code quotaCode} 精确、
-     * {@code itemName} 模糊，分页参数 {@code pageNo} / {@code pageSize} 语义与覆盖前一致。</p>
+     * {@code itemName} 模糊，分页参数 {@code pageOffset}（页码）/ {@code pageSize} 语义与覆盖前一致。</p>
      *
-     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageNo} 小于 1 按 1 处理，由
+     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageOffset} 小于 1 归一第 1 页后折算行偏移，由
      * {@code SwExtractAppService#loadQuotaItems} 统一夹逼；请求体为 {@code null} 时
      * 按无条件分页返回。</p>
      *

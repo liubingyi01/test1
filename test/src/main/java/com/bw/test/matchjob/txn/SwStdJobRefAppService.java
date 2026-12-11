@@ -6,6 +6,7 @@ import com.bw.core.dto.BwDicItems;
 import com.bw.core.dto.PageResp;
 import com.bw.core.txn.BaseAppServiceImpl;
 import com.bw.test.matchjob.dto.StdJobVO;
+import com.bw.test.submission.support.PageParamSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -79,7 +80,8 @@ public class SwStdJobRefAppService extends BaseAppServiceImpl<SwStdJobRef> {
      * {@code voltageLevel} / {@code deviceType} 精确（均为宽松文本，非字典，
      * 因取值域不固定）。</p>
      *
-     * <p><b>关键边界</b>：{@code pageNo} 小于 1 按 1 处理；{@code pageSize} 超过
+     * <p><b>关键边界</b>（R1-1 口径）：{@code pageOffset} 小于 1 由框架 setter 归一为第 1 页，
+     * 行偏移按 {@code (页码 - 1) × pageSize} 折算；{@code pageSize} 超过
      * {@link #MAX_PAGE_SIZE} 夹到上限，避免一次拉全表。</p>
      *
      * @param query 查询条件 + 分页参数，可为 {@code null}
@@ -105,15 +107,17 @@ public class SwStdJobRefAppService extends BaseAppServiceImpl<SwStdJobRef> {
     }
 
     /**
-     * 统一夹逼分页参数并折算 {@code beginNum}。
+     * 统一夹逼分页参数并折算 SQL 行偏移。
+     *
+     * <p><b>口径（LARI-10 R1-1）</b>：{@code pageOffset}（1-based 页码，框架
+     * {@code BaseModel} 与前端 BwTable 的既有键名）优先折算
+     * {@code (页码 - 1) × pageSize}；{@code beginNum} 仅作行偏移兜底——它在
+     * {@code BaseModel} 上是 {@code @JsonIgnore}，前端绑定不到，只可能是进程内调用方
+     * 直传的行偏移。与 S6 {@code SwResultAppService#normalizeBeginNum} 口径一致。</p>
      *
      * @param condition 承载分页参数的模型，非空
      */
     private void applyPaging(com.bw.core.model.BaseModel condition) {
-        int pageNo = condition.getBeginNum() == null ? 1 : condition.getBeginNum().intValue();
-        if (pageNo < 1) {
-            pageNo = 1;
-        }
         int pageSize = condition.getPageSize() == null
                 ? DEFAULT_PAGE_SIZE : condition.getPageSize().intValue();
         if (pageSize < 1) {
@@ -122,7 +126,9 @@ public class SwStdJobRefAppService extends BaseAppServiceImpl<SwStdJobRef> {
         if (pageSize > MAX_PAGE_SIZE) {
             pageSize = MAX_PAGE_SIZE;
         }
-        condition.setBeginNum(Integer.valueOf((pageNo - 1) * pageSize));
+        // pageOffset（页码）优先折算行偏移；beginNum 只在页码停在第 1 页时作行偏移兜底
+        condition.setBeginNum(Integer.valueOf(PageParamSupport.resolveRowOffset(
+                condition.getPageOffset(), condition.getBeginNum(), pageSize)));
         condition.setPageSize(Integer.valueOf(pageSize));
     }
 

@@ -30,6 +30,7 @@ import com.bw.test.compare.support.ReasonPreserver;
 import com.bw.test.compare.support.ThresholdMarker;
 import com.bw.test.compare.support.ThresholdResolver;
 import com.bw.test.compare.support.ThresholdResult;
+import com.bw.test.submission.support.PageParamSupport;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -350,9 +351,10 @@ public class SwCompareAppService extends BaseAppServiceImpl<SwCompareDetail> {
      * <p><b>入参语义</b>：{@code query} 承载筛选条件与分页参数——{@code projectId} /
      * {@code thresholdFlag} / {@code quotaCode} 精确，{@code jobName} 模糊，
      * {@code hitDimension} 按「、」分隔的多值做包含匹配；
-     * {@code pageNo} / {@code pageSize} 通过基类的 {@code beginNum} / {@code pageSize} 生效。</p>
+     * 页码 {@code pageOffset} / {@code pageSize} 经基类折算为 {@code beginNum} / {@code pageSize} 后生效。</p>
      *
-     * <p><b>关键边界</b>：{@code pageNo} 小于 1 时按 1 处理；{@code pageSize} 超过
+     * <p><b>关键边界</b>（R1-1）：{@code pageOffset} 小于 1 由框架 setter 归一为第 1 页，
+     * 行偏移按 {@code (页码 - 1) × pageSize} 折算；{@code pageSize} 超过
      * {@link #MAX_PAGE_SIZE} 时夹到上限（设计 §5.2.2 上限 100）。</p>
      *
      * @param query 查询条件 + 分页参数，可为 {@code null}
@@ -759,15 +761,17 @@ public class SwCompareAppService extends BaseAppServiceImpl<SwCompareDetail> {
     }
 
     /**
-     * 统一夹逼明细分页参数并折算 {@code beginNum}。
+     * 统一夹逼明细分页参数并折算 SQL 行偏移。
+     *
+     * <p><b>口径（LARI-10 R1-1）</b>：{@code pageOffset}（1-based 页码，框架
+     * {@code BaseModel} 与前端 BwTable 的既有键名）优先折算
+     * {@code (页码 - 1) × pageSize}；{@code beginNum} 仅作行偏移兜底——它在
+     * {@code BaseModel} 上是 {@code @JsonIgnore}，前端绑定不到，只可能是进程内调用方
+     * 直传的行偏移。与 S6 {@code SwResultAppService#normalizeBeginNum} 口径一致。</p>
      *
      * @param condition 承载分页参数的模型，非空
      */
     private void applyPaging(SwCompareDetail condition) {
-        int pageNo = condition.getBeginNum() == null ? 1 : condition.getBeginNum().intValue();
-        if (pageNo < 1) {
-            pageNo = 1;
-        }
         int pageSize = condition.getPageSize() == null
                 ? DEFAULT_PAGE_SIZE : condition.getPageSize().intValue();
         if (pageSize < 1) {
@@ -776,7 +780,9 @@ public class SwCompareAppService extends BaseAppServiceImpl<SwCompareDetail> {
         if (pageSize > MAX_PAGE_SIZE) {
             pageSize = MAX_PAGE_SIZE;
         }
-        condition.setBeginNum(Integer.valueOf((pageNo - 1) * pageSize));
+        // pageOffset（页码）优先折算行偏移；beginNum 只在页码停在第 1 页时作行偏移兜底
+        condition.setBeginNum(Integer.valueOf(PageParamSupport.resolveRowOffset(
+                condition.getPageOffset(), condition.getBeginNum(), pageSize)));
         condition.setPageSize(Integer.valueOf(pageSize));
     }
 

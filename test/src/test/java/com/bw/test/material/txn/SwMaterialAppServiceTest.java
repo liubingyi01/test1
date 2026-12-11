@@ -456,7 +456,7 @@ public class SwMaterialAppServiceTest {
     }
 
     /**
-     * 材料明细分页：pageSize 上限夹逼到 100，pageNo 小于 1 按 1 处理（设计 §5.2.2）。
+     * 材料明细分页：pageSize 上限夹逼到 100，首页（{@code pageOffset=1}）行偏移为 0（设计 §5.2.2）。
      */
     @Test
     public void shouldClampPagingParams() {
@@ -465,7 +465,7 @@ public class SwMaterialAppServiceTest {
                 .thenReturn(new ArrayList<SwMaterialItem>());
 
         SwMaterialItem query = new SwMaterialItem();
-        query.setBeginNum(Integer.valueOf(0));
+        query.setPageOffset(Integer.valueOf(1));
         query.setPageSize(Integer.valueOf(9999));
 
         com.bw.core.dto.PageResp<MaterialItemVO> page = appService.loadItems(query);
@@ -474,7 +474,25 @@ public class SwMaterialAppServiceTest {
         ArgumentCaptor<SwMaterialItem> captor = ArgumentCaptor.forClass(SwMaterialItem.class);
         verify(swMaterialItemService).queryPage(captor.capture());
         assertEquals("pageSize 应夹逼到上限 100", 100, captor.getValue().getPageSize().intValue());
-        assertEquals("pageNo=1 时 beginNum 应为 0", 0, captor.getValue().getBeginNum().intValue());
+        assertEquals("pageOffset=1（首页）时行偏移应为 0", 0, captor.getValue().getBeginNum().intValue());
+    }
+
+    /**
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=10} → 折算 {@code beginNum=10}。
+     */
+    @Test
+    public void itemsShouldConvertPageOffsetToRowOffset() {
+        when(swMaterialItemService.queryCount(any(SwMaterialItem.class))).thenReturn(0);
+        when(swMaterialItemService.queryPage(any(SwMaterialItem.class)))
+                .thenReturn(new ArrayList<SwMaterialItem>());
+
+        SwMaterialItem query = new SwMaterialItem();
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(10));
+
+        appService.loadItems(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", 10, query.getBeginNum().intValue());
     }
 
     /**

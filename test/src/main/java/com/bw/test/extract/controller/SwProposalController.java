@@ -73,7 +73,7 @@ public class SwProposalController extends ExtendController<SwProposalItem> {
      * <p><b>入参契约不变</b>：沿用 {@code @RequestBody SwProposalItem}；{@code projectId}
      * 精确、{@code workItem} 模糊，分页参数语义与覆盖前一致。</p>
      *
-     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageNo} 小于 1 按 1 处理，
+     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageOffset} 小于 1 归一第 1 页后折算行偏移，
      * 由 {@code SwExtractAppService#loadProposalItems} 统一夹逼；请求体为 {@code null}
      * 时按无条件分页返回。</p>
      *

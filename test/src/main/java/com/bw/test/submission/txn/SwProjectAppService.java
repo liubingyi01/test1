@@ -8,6 +8,7 @@ import com.bw.core.txn.BaseAppServiceImpl;
 import com.bw.core.user.SysUser;
 import com.bw.core.user.SysUserUtil;
 import com.bw.test.submission.dto.ProjectListVO;
+import com.bw.test.submission.support.PageParamSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,8 +24,10 @@ import java.util.List;
  * <p><b>职责边界</b>：列表查询、删除（含级联）、重新处理。不负责导入编排
  * （那是 {@code SwImportAppService} 的职责）。</p>
  *
- * <p><b>分页口径</b>：{@code pageNo} 默认 1，{@code pageSize} 默认 20、上限 100
- * （设计 §5.2.4）；总数与列表使用同一套 {@code WHERE} 条件，保证分页一致。</p>
+ * <p><b>分页口径</b>：页码取框架 {@code BaseModel#pageOffset}（1-based，BwTable 实际
+ * 送出的键名），折算行偏移 {@code = (页码 - 1) × pageSize} 后经 {@code beginNum} 生效；
+ * {@code pageSize} 默认 20、上限 100（设计 §5.2.4）；总数与列表使用同一套
+ * {@code WHERE} 条件，保证分页一致。</p>
  *
  * <p><b>幂等约束</b>：重新处理只改状态、<b>不新增工程记录</b>（需求 §5 明确），
  * 并保留已排除文件标记，避免重复导入产生重复工程。</p>
@@ -63,11 +66,14 @@ public class SwProjectAppService extends BaseAppServiceImpl<SwProject> {
      * 工程列表分页查询（设计 §5.2.4）。
      *
      * <p><b>入参语义</b>：{@code query} 承载筛选条件与分页参数——
-     * {@code projectName} 模糊、其余精确匹配；{@code pageNo}/{@code pageSize} 通过
-     * 基类的 {@code beginNum}/{@code pageSize} 生效。</p>
+     * {@code projectName} 模糊、其余精确匹配；页码取基类 {@code pageOffset}
+     * （1-based，框架 {@code BaseModel} 与前端 BwTable 的既有键名），由
+     * {@link PageParamSupport} 折算成基类 {@code beginNum} 行偏移后生效。</p>
      *
-     * <p><b>关键边界</b>：{@code pageNo} 小于 1 时按 1 处理；{@code pageSize} 超过 100
-     * 时夹到 100，避免一次拉全表。</p>
+     * <p><b>关键边界</b>：{@code pageOffset} 缺失或小于 1（框架 setter 归一为 1）按
+     * 第 1 页；{@code beginNum} 仅作行偏移兜底（{@code BaseModel} 上为
+     * {@code @JsonIgnore}，前端绑定不到）；{@code pageSize} 超过 100 时夹到 100，
+     * 避免一次拉全表。</p>
      *
      * @param query 查询条件 + 分页参数，非空
      * @return 分页结果，{@code items} 为视图对象列表，{@code count} 为总数
@@ -75,10 +81,6 @@ public class SwProjectAppService extends BaseAppServiceImpl<SwProject> {
     public PageResp<ProjectListVO> loadProjects(SwProject query) {
         SwProject condition = query == null ? new SwProject() : query;
 
-        int pageNo = condition.getBeginNum() == null ? 1 : condition.getBeginNum().intValue();
-        if (pageNo < 1) {
-            pageNo = 1;
-        }
         int pageSize = condition.getPageSize() == null
                 ? DEFAULT_PAGE_SIZE : condition.getPageSize().intValue();
         if (pageSize < 1) {
@@ -87,7 +89,9 @@ public class SwProjectAppService extends BaseAppServiceImpl<SwProject> {
         if (pageSize > MAX_PAGE_SIZE) {
             pageSize = MAX_PAGE_SIZE;
         }
-        condition.setBeginNum(Integer.valueOf((pageNo - 1) * pageSize));
+        // pageOffset（页码）优先折算行偏移；beginNum 只在页码停在第 1 页时作行偏移兜底
+        condition.setBeginNum(Integer.valueOf(PageParamSupport.resolveRowOffset(
+                condition.getPageOffset(), condition.getBeginNum(), pageSize)));
         condition.setPageSize(Integer.valueOf(pageSize));
 
         int count = swProjectService.queryCount(condition);

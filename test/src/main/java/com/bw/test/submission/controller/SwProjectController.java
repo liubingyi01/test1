@@ -70,10 +70,10 @@ public class SwProjectController extends ExtendController<SwProject> {
      *
      * <p><b>入参契约不变</b>：沿用 {@code @RequestBody SwProject}（复用框架内置方法的
      * 参数形态，符合框架「复用内置方法可用 Entity」的约定），前端 URL 与入参一字不改；
-     * 筛选条件（{@code projectName} 模糊，其余精确）与分页参数（{@code pageNo} /
+     * 筛选条件（{@code projectName} 模糊，其余精确）与分页参数（{@code pageOffset} 页码 /
      * {@code pageSize}）语义与覆盖前完全一致。</p>
      *
-     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageNo} 小于 1 按 1 处理，由
+     * <p><b>边界</b>：{@code pageSize} 上限 100、{@code pageOffset} 小于 1 归一第 1 页后折算行偏移，由
      * {@code SwProjectAppService#loadProjects} 统一夹逼；请求体为 {@code null} 时按无条件
      * 分页返回。</p>
      *

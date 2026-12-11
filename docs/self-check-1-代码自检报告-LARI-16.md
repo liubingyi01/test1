@@ -343,3 +343,14 @@ mvn -B -o test  →  Tests run: 621, Failures: 0, Errors: 0, Skipped: 0 → BUIL
 改动仅触及 `SwMaterialPriceRefController.java`、`SwMaterialAppService.java` 及
 两个测试文件（另加本报告），未动 SQL / 前端 / 其它切片文件。
 
+---
+
+## 附：R1-1 分页口径整改补记（LARI-22 · 第 2 轮）
+
+> 本节为父单 LARI-10 G3 第 1 轮阻塞项 **B-1（分页口径错误，S1~S5 共 7 处）** 的整改子单 **R1-1（LARI-22）** 追加记录；只追加本单段落，上文原内容未改动。本切片（S4）涉及其中 1 处。
+
+- **根因**：`SwMaterialAppService#applyPaging` 把 `beginNum` 当「页码」再乘 `pageSize`；前端 `BwTable urlFetch` 只送 `pageOffset`（1-based 页码）+ `pageSize`，且 `BaseModel.beginNum` 为 `@JsonIgnore` 永不绑定 → 行偏移恒 0，材料明细列表翻到第 2 页仍返回第 1 页。
+- **整改口径（PM 裁决）**：与 S6 `SwResultAppService#normalizeBeginNum`/`#pickPage` 正确实现语义对齐，**不反向修改 S6**；改用共享工具 `com.bw.test.submission.support.PageParamSupport#resolveRowOffset(pageOffset, beginNum, pageSize)`——`pageOffset > 1` 优先折算 `(pageOffset − 1) × pageSize`，页码停在第 1 页时 `beginNum` 仅作行偏移兜底（负值归零）；`pageSize` 夹逼逻辑不变。
+- **本切片落点**：`test/src/main/java/com/bw/test/material/txn/SwMaterialAppService.java:790`（`applyPaging`）；`loadItems` javadoc 同步为 `pageOffset` 口径。
+- **单测回改与锁死**：`SwMaterialAppServiceTest#shouldClampPagingParams` 改以 `setPageOffset(1)` 喂页码；新增契约用例 `#itemsShouldConvertPageOffsetToRowOffset`（`pageOffset=2、pageSize=10` → `beginNum=10`）。
+- **回归**：`mvn test`（离线）**Tests run: 619, Failures: 0, Errors: 0, Skipped: 0 / BUILD SUCCESS**（基线 613 + 本轮新增 6 条契约用例，S1~S5 联合验证；rebase 合入 LARI-25 后全量复跑见本单回执）。

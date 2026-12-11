@@ -618,13 +618,13 @@ public class SwJobMatchAppServiceTest {
     // ---------- 分页与投影 ----------
 
     /**
-     * 匹配结果分页：{@code pageSize} 超上限应夹到 100，{@code pageNo} 小于 1 按 1。
+     * 匹配结果分页：{@code pageSize} 超上限应夹到 100，{@code pageOffset} 小于 1（框架 setter 归一为 1）按首页。
      */
     @Test
     public void loadMatchesShouldClampPaging() {
         SwJobMatch query = new SwJobMatch();
         query.setProjectId("P1");
-        query.setBeginNum(Integer.valueOf(-5));
+        query.setPageOffset(Integer.valueOf(-5));
         query.setPageSize(Integer.valueOf(9999));
         when(swJobMatchService.queryCount(any(SwJobMatch.class))).thenReturn(0);
         when(swJobMatchService.queryPage(any(SwJobMatch.class))).thenReturn(new ArrayList<SwJobMatch>());
@@ -633,6 +633,23 @@ public class SwJobMatchAppServiceTest {
 
         assertEquals(Integer.valueOf(0), query.getBeginNum());
         assertEquals(Integer.valueOf(100), query.getPageSize());
+    }
+
+    /**
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=25} → 折算 {@code beginNum=25}。
+     */
+    @Test
+    public void loadMatchesShouldConvertPageOffsetToRowOffset() {
+        SwJobMatch query = new SwJobMatch();
+        query.setProjectId("P1");
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(25));
+        when(swJobMatchService.queryCount(any(SwJobMatch.class))).thenReturn(0);
+        when(swJobMatchService.queryPage(any(SwJobMatch.class))).thenReturn(new ArrayList<SwJobMatch>());
+
+        appService.loadMatches(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", Integer.valueOf(25), query.getBeginNum());
     }
 
     /**

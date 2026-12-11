@@ -289,7 +289,7 @@ public class SwExtractAppServiceTest {
 
     /**
      * 定额条目列表投影（设计 §5.2.2）：只上送 10 个契约字段，内部列不得出现；
-     * 且分页参数应被夹逼（pageSize 超 100 夹到 100、pageNo < 1 按 1）。
+     * 且分页参数应被夹逼（pageSize 超 100 夹到 100、非法页码归一首页行偏移 0）。
      */
     @Test
     public void shouldProjectQuotaItemsWithPagingClamp() {
@@ -306,7 +306,7 @@ public class SwExtractAppServiceTest {
 
         SwQuotaItem query = new SwQuotaItem();
         query.setProjectId("p1");
-        query.setBeginNum(Integer.valueOf(0));
+        query.setPageOffset(Integer.valueOf(0));
         query.setPageSize(Integer.valueOf(500));
 
         com.bw.core.dto.PageResp<com.bw.test.extract.dto.QuotaItemVO> page =
@@ -322,9 +322,28 @@ public class SwExtractAppServiceTest {
         // 内部列不得出现在契约字段中（VO 根本没有这些 setter，此处以「值未被带入」佐证）
         assertEquals("TABLE_3A", vo.getSourceTable());
 
-        // 分页夹逼：pageNo<1 → 1；pageSize>100 → 100
+        // 分页夹逼：pageOffset=0 → 归一第 1 页 → 行偏移 0；pageSize>100 → 100
         assertEquals(Integer.valueOf(0), query.getBeginNum());
         assertEquals(Integer.valueOf(100), query.getPageSize());
+    }
+
+    /**
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=10} → 折算 {@code beginNum=10}。
+     */
+    @Test
+    public void quotaListShouldConvertPageOffsetToRowOffset() {
+        when(swQuotaItemService.queryCount(any(SwQuotaItem.class))).thenReturn(0);
+        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+                .thenReturn(new ArrayList<SwQuotaItem>());
+
+        SwQuotaItem query = new SwQuotaItem();
+        query.setProjectId("p1");
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(10));
+
+        appService.loadQuotaItems(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", Integer.valueOf(10), query.getBeginNum());
     }
 
     /**

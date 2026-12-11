@@ -93,12 +93,12 @@ public class SwCompareSummaryAppServiceTest {
     }
 
     /**
-     * 页码折算：{@code pageNo=3}、{@code pageSize=20} → {@code beginNum=40}。
+     * 页码折算（R1-1 口径）：{@code pageOffset=3}、{@code pageSize=20} → 行偏移 {@code beginNum=40}。
      */
     @Test
-    public void shouldConvertPageNoToBeginNum() {
+    public void shouldConvertPageOffsetToBeginNum() {
         SwCompareSummary query = new SwCompareSummary();
-        query.setBeginNum(Integer.valueOf(3));
+        query.setPageOffset(Integer.valueOf(3));
         query.setPageSize(Integer.valueOf(20));
 
         appService.loadSummaries(query);
@@ -107,12 +107,27 @@ public class SwCompareSummaryAppServiceTest {
     }
 
     /**
-     * 页码边界：{@code pageNo} 小于 1 时按第 1 页处理。
+     * 行偏移契约（R1-1）：{@code pageOffset=2}、{@code pageSize=20} → 折算 {@code beginNum=20}，
+     * 第 2 页不得再返回第 1 页的内容。
+     */
+    @Test
+    public void shouldConvertSecondPageOffsetToRowOffset() {
+        SwCompareSummary query = new SwCompareSummary();
+        query.setPageOffset(Integer.valueOf(2));
+        query.setPageSize(Integer.valueOf(20));
+
+        appService.loadSummaries(query);
+
+        assertEquals("行偏移 =（页码 - 1）×页大小", Integer.valueOf(20), query.getBeginNum());
+    }
+
+    /**
+     * 页码边界：{@code pageOffset} 小于 1（框架 setter 归一为 1）时按第 1 页处理，行偏移归零。
      */
     @Test
     public void shouldTreatNonPositivePageAsFirst() {
         SwCompareSummary query = new SwCompareSummary();
-        query.setBeginNum(Integer.valueOf(-5));
+        query.setPageOffset(Integer.valueOf(-5));
 
         appService.loadSummaries(query);
 
@@ -217,12 +232,12 @@ public class SwCompareSummaryAppServiceTest {
     }
 
     /**
-     * 供分页断言的辅助：确认为 {@link List} 且非 {@code null}。
+     * 页码停在第 1 页（{@code pageOffset=1}）时行偏移应为 0，供分页断言佐证。
      */
     @Test
     public void shouldExposeNonNegativeBeginNum() {
         SwCompareSummary query = new SwCompareSummary();
-        query.setBeginNum(Integer.valueOf(1));
+        query.setPageOffset(Integer.valueOf(1));
 
         appService.loadSummaries(query);
 
