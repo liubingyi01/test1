@@ -6,31 +6,33 @@ import request from '@/utils/request'
  * 后端：com.bw.test.extract.controller.SwExtractController   （run / overview）
  *       com.bw.test.extract.controller.SwQuotaController    （quota index / load / unmatchedCode）
  *       com.bw.test.extract.controller.SwProposalController （proposal index / load）
- * 说明：全部为 POST + JSON 提交；本模块无文件流接口（导出归 06 模块）。
+ * 说明：run / overview / quota unmatchedCode 后端为 {@code @RequestParam} 形参，
+ *   参数走 query 通道（axios {@code params}）；index / load 走框架 JSON body 提交。
+ *   本模块无文件流接口（导出归 06 模块）。
  */
 
 /**
  * 触发工程信息提取（设计 §5.2.1）
- * @param {Object} data { projectId, mode }
+ * @param {Object} data { projectId, mode }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<ExtractRunResp>，含 quotaRowCount / proposalRowCount /
  *   unmatchedCodeCount / status / failReason
  */
 export const runExtract = (data) => request({
   url: '/extract/run.do',
   method: 'post',
-  data
+  params: data
 })
 
 /**
  * 提取概览与 50% 阈值警示（设计 §5.2.7）
- * @param {Object} data { projectId }
+ * @param {Object} data { projectId }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<ExtractOverviewVO>，含 unmatchedRatio / showYellowWarning /
  *   warningText / hasTechPlan
  */
 export const extractOverview = (data) => request({
   url: '/extract/overview.do',
   method: 'post',
-  data
+  params: data
 })
 
 /**
@@ -58,13 +60,13 @@ export const loadSwQuota = (data) => request({
 
 /**
  * 未取到定额编码的行清单（设计 §5.2.4）
- * @param {Object} data { projectId }
+ * @param {Object} data { projectId }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<List<UnmatchedCodeVO>>，含 rowNo / sourceTable / itemName / reason
  */
 export const loadUnmatchedCode = (data) => request({
   url: '/extract/quota/unmatchedCode.do',
   method: 'post',
-  data
+  params: data
 })
 
 /**

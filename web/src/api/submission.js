@@ -6,7 +6,8 @@ import request from '@/utils/request'
  * 后端：com.bw.test.submission.controller.SwImportController
  *       com.bw.test.submission.controller.SwProjectController
  * 说明：上传类接口使用 form-data，故 headers 显式声明 multipart/form-data；
- *       查询类走默认 JSON 提交。
+ *   batchProgress / batchDetail / project reprocess 后端为 {@code @RequestParam} 形参，
+ *   参数走 query 通道（axios {@code params}）；其余查询与框架继承端点走 JSON body 提交。
  */
 
 /**
@@ -37,24 +38,24 @@ export const singleImport = (data) => request({
 
 /**
  * 查询导入批次进度（设计 §5.2.3）
- * @param {Object} data { batchId }
+ * @param {Object} data { batchId }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<BatchProgressResp>
  */
 export const batchProgress = (data) => request({
   url: '/submission/batchProgress.do',
   method: 'post',
-  data
+  params: data
 })
 
 /**
  * 查看批次结果明细（设计 §5.2.9）
- * @param {Object} data { batchId }
+ * @param {Object} data { batchId }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<BatchDetailResp>
  */
 export const batchDetail = (data) => request({
   url: '/submission/batchDetail.do',
   method: 'post',
-  data
+  params: data
 })
 
 /**
@@ -105,11 +106,11 @@ export const deleteSwProject = (data) => request({
 
 /**
  * 重新处理失败的工程（设计 §5.2.8）
- * @param {Object} data { projectId }
+ * @param {Object} data { projectId }，后端 @RequestParam 接收，走 query 通道上送
  * @returns {Promise} BwResult<Void>
  */
 export const reprocessSwProject = (data) => request({
   url: '/submission/project/reprocess.do',
   method: 'post',
-  data
+  params: data
 })
