@@ -8,6 +8,7 @@ import extract from './extract'
 import matchjob from './matchjob'
 import material from './material'
 import compare from './compare'
+import result from './result'
 const asyncRoutes = [ 
    ...system,
    ...el,
@@ -15,7 +16,8 @@ const asyncRoutes = [
    ...extract,
    ...matchjob,
    ...material,
-   ...compare
+   ...compare,
+   ...result
 ]
  
 export default asyncRoutes

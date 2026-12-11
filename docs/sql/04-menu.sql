@@ -12,6 +12,7 @@
 -- v3 | 2026-12-10 | LARI-15 | 新增 3 条 t_base_menu：sw_matchjob + sw_unmatched + sw_stdjob（Slice S3）
 -- v4 | 2026-12-10 | LARI-16 | 新增 2 条 t_base_menu（sw_material / sw_price，Slice S4）
 -- v5 | 2026-12-10 | LARI-17 | 新增 2 条 t_base_menu（sw_compare / sw_costs，Slice S5）
+-- v6 | 2026-12-10 | LARI-18 | 新增 1 条 t_base_menu：sw_result（Slice S6，对比成果输出）
 -- ===================
 
 -- 幂等清理：先删本切片负责的 3 条菜单（按 MENU_CODE，含唯一索引保护）
@@ -133,4 +134,32 @@ VALUES
     ('sw0000000000000000000000000cmpr', 'sw_compare', '作业对比明细', '/compare/detail/:projectId', 909, '1', 0, 'el-icon-s-marketing',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root'),
     ('sw0000000000000000000000000csum', 'sw_costs', '成本对比汇总', '/compare/summary', 910, '1', 0, 'el-icon-data-analysis',
+     '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');
+
+
+-- =====================================================================
+-- LARI-18（Slice S6 对比成果输出）：对比成果 菜单
+-- 设计依据：docs/design/LARI-5/06-对比成果输出-设计.md §6.4
+-- 父菜单 /submission（MENU_CODE=sw_root）由 Slice S1 创建，本段按 parentPath
+-- 引用其既有 MENU_ID，不重复新建父菜单。
+-- 本模块只有「按工程查看成果」一个页面（含批量导出与单工程导出两个按钮），
+-- 需求未要求按钮级权限（导出按钮可用性由工程状态 canExport 控制，属业务门禁），
+-- 故只插 1 条二级菜单，不写 t_base_menu_button。
+-- URL 与 web/src/router/asyncRoutes/result.js 的 path 逐字一致，
+-- MENU_CODE 与该路由 meta.code 逐字一致（sw_result）。
+-- 写法幂等：按 MENU_CODE 先删后插
+-- =====================================================================
+
+-- 幂等清理：仅删本切片负责的 1 条菜单
+DELETE FROM t_base_role_menu WHERE MENU_ID IN (
+    SELECT MENU_ID FROM t_base_menu WHERE MENU_CODE = 'sw_result'
+);
+DELETE FROM t_base_menu WHERE MENU_CODE = 'sw_result';
+
+-- 7) 二级菜单：对比成果（PARENT_ID 指向 sw_root 的 MENU_ID）
+INSERT INTO `t_base_menu`
+    (`MENU_ID`, `MENU_CODE`, `MENU_NAME`, `URL`, `MENU_ORDER`, `STATUS`, `MENU_TYPE`, `MENU_ICON`,
+     `CREATE_TIME`, `DISPLAY_FLAG`, `HIERARCHY`, `UPDATE_TIME`, `ORG`, `RESOURCE_TYPE`, `CREATOR_ID`, `PARENT_ID`)
+VALUES
+    ('sw0000000000000000000000000rslt', 'sw_result', '对比成果', '/result/view/:projectId', 911, '1', 0, 'el-icon-s-order',
      '2026-12-10', '1', '2', '2026-12-10', '10', '00', NULL, 'sw0000000000000000000000000000root');
