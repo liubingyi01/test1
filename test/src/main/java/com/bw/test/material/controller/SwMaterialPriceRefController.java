@@ -1,7 +1,6 @@
 package com.bw.test.material.controller;
 
 import com.bw.biz.material.model.SwMaterialPriceRef;
-import com.bw.biz.material.service.ISwMaterialPriceRefService;
 import com.bw.core.controller.ExtendController;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
@@ -35,10 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/material/price")
 public class SwMaterialPriceRefController extends ExtendController<SwMaterialPriceRef> {
-
-    /** 价格库业务服务（只读）。 */
-    @Autowired
-    private ISwMaterialPriceRefService swMaterialPriceRefService;
 
     /** 价格库只读应用服务（框架装配层，写操作全部拒绝）。 */
     @Autowired
@@ -174,7 +169,9 @@ public class SwMaterialPriceRefController extends ExtendController<SwMaterialPri
     public BwResult load(@RequestBody SwMaterialPriceRef request) {
         try {
             sortParamSanitizer.sanitize(request, SwMaterialPriceRef.class);
-            return BwResult.success(swMaterialAppService.loadPrices(swMaterialPriceRefService, request));
+            // R1-4（G3 第 1 轮 B-4）：价格库取数依赖已下沉到 AppService 内部，
+            // Controller 只调 AppService 单一入口，不再注入 / 传递 biz Service（code-checker A1）
+            return BwResult.success(swMaterialAppService.loadPrices(request));
         } catch (RuntimeException e) {
             return BwResult.fail(e.getMessage());
         }

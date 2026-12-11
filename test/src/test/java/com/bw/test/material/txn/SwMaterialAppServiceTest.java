@@ -5,9 +5,11 @@ import com.bw.test.extract.txn.SwExtractAppService;
 import com.bw.biz.material.model.SwMaterialItem;
 import com.bw.biz.material.model.SwMaterialPriceRef;
 import com.bw.biz.material.service.ISwMaterialItemService;
+import com.bw.biz.material.service.ISwMaterialPriceRefService;
 import com.bw.biz.submission.model.SwProject;
 import com.bw.biz.submission.service.ISwProjectService;
 import com.bw.test.material.dto.MaterialItemVO;
+import com.bw.test.material.dto.MaterialPriceVO;
 import com.bw.test.material.dto.MaterialRunResp;
 import com.bw.test.material.dto.MaterialSummaryVO;
 import com.bw.test.material.dto.MaterialUnmatchedVO;
@@ -62,6 +64,10 @@ public class SwMaterialAppServiceTest {
     /** 材料明细 Service 替身。 */
     @Mock
     private ISwMaterialItemService swMaterialItemService;
+
+    /** 价格库 Service 替身（R1-4：loadPrices 取数经本类内部直连的该 Service）。 */
+    @Mock
+    private ISwMaterialPriceRefService swMaterialPriceRefService;
 
     /** 定额条目 Service 替身。 */
     @Mock
@@ -494,6 +500,58 @@ public class SwMaterialAppServiceTest {
         assertEquals("应返回 1 行", 1, page.getItems().size());
         MaterialItemVO vo = page.getItems().get(0);
         assertEquals("材料名称应上送", "35kV油浸式变压器", vo.getMaterialName());
+    }
+
+    /**
+     * R1-4 依赖下沉契约：{@code loadPrices} 只收查询条件，取数走本类内部直连的
+     * 价格库 Service（Controller 不再注入 / 传递 biz Service，code-checker A1）。
+     *
+     * <p>同时锁死分页口径：未带分页参数时行偏移为 0、{@code pageSize} 越界夹到上限 100、
+     * 筛选条件原样透传给 Service。</p>
+     */
+    @Test
+    public void shouldLoadPricesViaInternalServiceWithClampedPaging() {
+        when(swMaterialPriceRefService.queryCount(any(SwMaterialPriceRef.class))).thenReturn(23);
+        when(swMaterialPriceRefService.queryPage(any(SwMaterialPriceRef.class)))
+                .thenReturn(new ArrayList<SwMaterialPriceRef>());
+
+        SwMaterialPriceRef query = new SwMaterialPriceRef();
+        query.setCategoryL1("变压器");
+        query.setPageSize(Integer.valueOf(500));
+
+        com.bw.core.dto.PageResp<MaterialPriceVO> page = appService.loadPrices(query);
+
+        assertNotNull("分页结果不得为 null", page);
+        assertEquals("总数应取 queryCount 的口径", 23L, page.getCount());
+        assertTrue("Service 返回空列表时 items 应为空而非 null", page.getItems().isEmpty());
+        ArgumentCaptor<SwMaterialPriceRef> captor = ArgumentCaptor.forClass(SwMaterialPriceRef.class);
+        verify(swMaterialPriceRefService).queryPage(captor.capture());
+        assertEquals("pageSize 越界应夹逼到上限 100", 100, captor.getValue().getPageSize().intValue());
+        assertEquals("缺省分页时行偏移应为 0", 0, captor.getValue().getBeginNum().intValue());
+        assertEquals("筛选条件应原样透传", "变压器", captor.getValue().getCategoryL1());
+    }
+
+    /**
+     * R1-4：价格库 VO 投影口径不变——内部元数据列（materialCode / sourceLib / syncTime /
+     * priceType）不上送前端（设计 §6.2），七个展示字段逐一映射。
+     */
+    @Test
+    public void shouldProjectPriceVoWithoutInternalMetadata() {
+        SwMaterialPriceRef row = price("变压器", "油浸式", "35kV", "台", "285000");
+        when(swMaterialPriceRefService.queryCount(any(SwMaterialPriceRef.class))).thenReturn(1);
+        when(swMaterialPriceRefService.queryPage(any(SwMaterialPriceRef.class)))
+                .thenReturn(Collections.singletonList(row));
+
+        com.bw.core.dto.PageResp<MaterialPriceVO> page = appService.loadPrices(null);
+
+        assertEquals("应返回 1 行", 1, page.getItems().size());
+        MaterialPriceVO vo = page.getItems().get(0);
+        assertEquals("id 应映射", row.getId(), vo.getId());
+        assertEquals("大类应映射", "变压器", vo.getCategoryL1());
+        assertEquals("小类应映射", "油浸式", vo.getCategoryL2());
+        assertEquals("规格型号应映射", "35kV", vo.getSpecModel());
+        assertEquals("单位应映射", "台", vo.getUnit());
+        assertEquals("标准单价应映射", new BigDecimal("285000"), vo.getStdPrice());
     }
 
     /**

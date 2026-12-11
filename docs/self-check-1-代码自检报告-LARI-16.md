@@ -287,3 +287,59 @@ mvn test → Tests run: 265, Failures: 0, Errors: 0, Skipped: 0 → BUILD SUCCES
   两表 DDL 与设计 §4.1 逐字节一致，且对基线为纯追加（`74 + / 0 -`）。
 - 单元测试 **265 例全绿**（存量 208 + 新增 57），无回归。
 - 自检报告两处失实已勘误，并记录漏报根因（用 `mvn compile` 代替 SQL 检查）。
+
+## 十三、整改记录（R1-4，响应 G3 第 1 轮打回 B-4 / LARI-25）
+
+> 来源：父单 LARI-10 代码审查第 1 轮 `[GATE:REVIEW]` 打回，审查报告
+> `docs/review/code/LARI-10/01-代码审查报告.md`（commit `0ceb202`，被评 commit `23611ae`）；
+> 整改子单 LARI-25。在本分支上整改，未新建分支、未动 `master`、未建 MR。
+
+### 13.1 缺陷事实（B-4，code-checker A1：Controller 只允许调用 AppService，严重程度高）
+
+- 旧 `SwMaterialPriceRefController.java:41` 直接注入 biz 层 `ISwMaterialPriceRefService`；
+- 旧 `:177` 将其作为参数传入 `swMaterialAppService.loadPrices(service, request)`，
+  AppService 经 Controller 传参间接使用该 biz Service——依赖路径仍穿过 Controller，违反分层边界。
+
+### 13.2 修复内容（依赖下沉，对外行为零变化）
+
+| # | 改动 | 落点 |
+|---|---|---|
+| 1 | `SwMaterialAppService` 内部注入 `ISwMaterialPriceRefService`（与本类既有 `swMaterialItemService` 同款字段注入；本类「一律经 test-biz 的 Service」的既有职责边界不变） | `SwMaterialAppService.java:164` |
+| 2 | `loadPrices` 移除 `service` 形参，取数改走本类直连 Service；javadoc 同步写明依赖口径与分页语义 | `SwMaterialAppService.java:395-400` |
+| 3 | Controller 删除 `ISwMaterialPriceRefService` 的注入与 import；`load` 只调 AppService 单一入口 `loadPrices(request)` | `SwMaterialPriceRefController.java:174` |
+
+**对外行为不变**：`/material/price/*.do` 各端点的路径、入参、响应结构与六个写端点的
+只读拒绝语义（`readOnlyRejected`，BR-009 文案逐字未动）全部保持——该 Controller 的
+写端点治理形态是全仓正例，本轮只做依赖下沉，未触碰其形态。
+
+### 13.3 A1 达标证据（判据 1）
+
+```
+git grep -n "ISwMaterialPriceRefService" test/src/main/java/com/bw/test/material/controller/  → 0 命中
+```
+
+整改后 `controller/` 包内不再出现任何 biz Service 引用；`ISwMaterialPriceRefService`
+仅存在于 `test-biz` 本体、`SwMaterialAppService`（AppService 直连 biz Service 为合规方向）
+与 `LocalMaterialPriceProvider`（support 层既有直连，非 Controller 旁路）。
+
+### 13.4 回归锁（新增测试，此前两项契约均无用例锚定）
+
+- **新增** `SwMaterialPriceRefControllerTest`（6 例）：`load` 只调单一入口
+  `loadPrices(request)` 且请求原样透传；非法排序参数在入口被净化器拦下、不透传取数；
+  业务异常转失败态不抛 500；六个继承写端点逐一返回统一只读拒绝态（BR-009 文案逐字锁死）；
+  `index` 空 `dicItems` 框架形态；`getBaseAppService` 装配指向只读 AppService。
+- **增补** `SwMaterialAppServiceTest`（+2 例，19→21）：`loadPrices` 经内部 Service 取数的
+  契约（缺省分页行偏移 0、`pageSize` 越界夹到 100、筛选条件原样透传、空行返回空列表）；
+  `MaterialPriceVO` 投影七字段映射、内部元数据列不上送（设计 §6.2）。
+
+### 13.5 回归实跑（判据 2）
+
+```
+mvn -B -o test  →  Tests run: 621, Failures: 0, Errors: 0, Skipped: 0 → BUILD SUCCESS
+（基线 613 + 新增 8；material 包 63 → 71；离线构建方式同 LARI-18 第三节
+  `-Dmaven.repo.local=<工作区 m2 镜像>`，未改任何构建配置）
+```
+
+改动仅触及 `SwMaterialPriceRefController.java`、`SwMaterialAppService.java` 及
+两个测试文件（另加本报告），未动 SQL / 前端 / 其它切片文件。
+

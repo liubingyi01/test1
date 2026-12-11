@@ -5,6 +5,7 @@ import com.bw.biz.submission.model.SwProject;
 import com.bw.biz.submission.service.ISwProjectService;
 import com.bw.biz.material.model.SwMaterialPriceRef;
 import com.bw.biz.material.service.ISwMaterialItemService;
+import com.bw.biz.material.service.ISwMaterialPriceRefService;
 import com.bw.core.controller.BaseController;
 import com.bw.core.dto.BwDicItems;
 import com.bw.core.template.service.BaseTemplateRule;
@@ -151,6 +152,16 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
     /** 材料明细服务。 */
     @Autowired
     private ISwMaterialItemService swMaterialItemService;
+
+    /**
+     * 价格库业务服务（只读引用，本系统不向两库写入 / BR-009）。
+     *
+     * <p>R1-4 依赖下沉：G3 审查第 1 轮判定「Controller 直注 biz Service 再传参给
+     * AppService」违反 A1 分层边界，故取数依赖收敛到本类内部，
+     * {@link #loadPrices} 不再接收外部传入的 Service。</p>
+     */
+    @Autowired
+    private ISwMaterialPriceRefService swMaterialPriceRefService;
 
     /** 02 的提取应用服务：04 经它取「含 BR-002 四列单价」的解析结果（设计 04 §7.2 进程内传递）。 */
     @Autowired
@@ -371,17 +382,22 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
     /**
      * 价格库分页查询（设计 §5.2.7，供 {@code SwMaterialPriceRefController} 覆盖 {@code load} 使用）。
      *
-     * @param service 价格库服务，非空
-     * @param query   查询条件 + 分页参数，可为 {@code null}
-     * @return 分页结果，{@code items} 为视图对象列表，{@code count} 为总数
+     * <p><b>入参语义</b>：{@code query} 承载筛选条件与分页参数，同 {@link #loadItems}
+     * （分页默认 1 / 20、上限 100，经 {@link #applyPaging} 统一夹逼折算）。</p>
+     *
+     * <p><b>依赖口径（R1-4）</b>：价格库 Service 由本类内部直连（见字段注释），
+     * Controller 只调用本方法这一入口，不再注入或传递 biz Service（code-checker A1）。</p>
+     *
+     * @param query 查询条件 + 分页参数，可为 {@code null}（等价于无条件全量分页）
+     * @return 分页结果，{@code items} 为视图对象列表（隐藏内部元数据列，设计 §6.2），
+     *         {@code count} 为符合条件的总数
      */
-    public com.bw.core.dto.PageResp<MaterialPriceVO> loadPrices(
-            com.bw.biz.material.service.ISwMaterialPriceRefService service, SwMaterialPriceRef query) {
+    public com.bw.core.dto.PageResp<MaterialPriceVO> loadPrices(SwMaterialPriceRef query) {
         SwMaterialPriceRef condition = query == null ? new SwMaterialPriceRef() : query;
         applyPaging(condition);
 
-        int count = service.queryCount(condition);
-        List<SwMaterialPriceRef> rows = service.queryPage(condition);
+        int count = swMaterialPriceRefService.queryCount(condition);
+        List<SwMaterialPriceRef> rows = swMaterialPriceRefService.queryPage(condition);
 
         List<MaterialPriceVO> items = new ArrayList<MaterialPriceVO>();
         if (rows != null) {
