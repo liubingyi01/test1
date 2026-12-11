@@ -2,6 +2,7 @@ package com.bw.test.material.controller;
 
 import com.bw.biz.material.model.SwMaterialItem;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.IdsReq;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
 import com.bw.log.annotation.OperateLog;
@@ -38,6 +39,13 @@ import java.util.List;
  * <p><b>权限</b>：菜单权限由 {@code sw_material} 承载（设计 §6.4）；按钮权限需求未要求，
  * 故本类<b>不加</b>按钮级权限注解。</p>
  *
+ * <p><b>写端点治理（LARI-10 R1-2）</b>：框架基类 {@code ExtendController} 公开继承
+ * {@code add / save / delete / deleteBatch / edit / update} 六个写端点。材料明细唯一的写入口是
+ * {@code /material/run.do} 的按工程识别＋匹配重算（先删后插，同一事务），单行增删改会绕过
+ * 批次重建与价格库快照口径，故本类把 6 个继承写方法<b>全部覆写为只读拒绝</b>，路径保持
+ * {@code /material/{add|save|delete|deleteBatch|edit|update}.do}，与
+ * {@link SwMaterialPriceRefController} 的 {@code /material/price/*.do} 段互不重叠。</p>
+ *
  * @author 开发工程师
  */
 @RestController
@@ -60,6 +68,90 @@ public class SwMaterialItemController extends ExtendController<SwMaterialItem> {
     @Override
     protected IBaseAppService<SwMaterialItem> getBaseAppService() {
         return swMaterialAppService;
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持单行新增（LARI-10 R1-2 写端点治理）。
+     *
+     * <p>明细行只由 {@code /material/run.do} 按工程识别＋匹配重算产出（先删后插同事务），
+     * 单行写入会绕过价格库快照与批次口径；触发识别/匹配请走 {@code /material/run.do}。</p>
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/add.do")
+    public BwResult add(@RequestBody SwMaterialItem request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持单行保存（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/save.do")
+    public BwResult save(@RequestBody SwMaterialItem mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持单行删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/delete.do")
+    public BwResult delete(@RequestBody SwMaterialItem request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持批量删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/deleteBatch.do")
+    public BwResult deleteBatch(@RequestBody IdsReq request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持编辑初始化（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/edit.do")
+    public BwResult edit(@RequestBody SwMaterialItem request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：材料明细不支持单行更新（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/update.do")
+    public BwResult update(@RequestBody SwMaterialItem mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 构造「只读拒绝」统一失败态：材料明细由重算整体产出，不提供单行写入口。
+     *
+     * @return 统一失败态
+     */
+    private BwResult readOnlyRejected() {
+        return BwResult.fail("材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除");
     }
 
     /**

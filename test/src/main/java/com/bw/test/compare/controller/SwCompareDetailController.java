@@ -2,6 +2,7 @@ package com.bw.test.compare.controller;
 
 import com.bw.biz.compare.model.SwCompareDetail;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.IdsReq;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
 import com.bw.log.annotation.OperateLog;
@@ -39,6 +40,16 @@ import java.util.List;
  * 按钮权限需求未要求（含 UC-004「保存差异原因」），故本类<b>不加</b>按钮级权限注解。
  * {@code reasonEditable} 的置灰由业务状态（{@code threshold_flag}）决定，<b>不是</b>权限控制。</p>
  *
+ * <p><b>写端点治理（LARI-10 R1-2）</b>：框架基类 {@code ExtendController} 公开继承
+ * {@code add / save / delete / deleteBatch / edit / update} 六个写端点（javap 实证
+ * {@code bw-core-crud-3.3.0.jar}，均标注 {@code @RequestMapping(POST)}）。明细表唯一的写入口是
+ * {@code /compare/run.do} 的按工程先删后插重算（设计 §3.3 ①），单行增删改会绕过批次重建语义、
+ * 造出跨批次的混合数据，故本类把 6 个继承写方法<b>全部覆写为只读拒绝</b>，并把覆写路径落在
+ * {@code /compare/detail/*.do} 段下——与 {@link SwCompareSummaryController} 的
+ * {@code /compare/summary/*.do} 互不重叠，消除两 Controller 共用裸前缀 {@code /compare} 时
+ * 继承端点同 path + 同 POST 双注册（Spring 启动期 ambiguous mapping）的风险。
+ * 前端既有调用路径（{@code /compare/detail/*.do}）不受影响。</p>
+ *
  * @author 开发工程师
  */
 @RestController
@@ -61,6 +72,92 @@ public class SwCompareDetailController extends ExtendController<SwCompareDetail>
     @Override
     protected IBaseAppService<SwCompareDetail> getBaseAppService() {
         return swCompareAppService;
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持单行新增（LARI-10 R1-2 写端点治理）。
+     *
+     * <p>明细行只由 {@code /compare/run.do} 按工程先删后插重算产出（设计 §3.3 ①），
+     * 单行写入会绕过批次重建语义。覆写同时把路径钉在 {@code /compare/detail/add.do}，
+     * 与汇总 Controller 的 {@code /compare/summary/*} 段不重叠，消除双注册。</p>
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/add.do")
+    public BwResult add(@RequestBody SwCompareDetail request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持单行保存（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/save.do")
+    public BwResult save(@RequestBody SwCompareDetail mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持单行删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/delete.do")
+    public BwResult delete(@RequestBody SwCompareDetail request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持批量删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/deleteBatch.do")
+    public BwResult deleteBatch(@RequestBody IdsReq request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持编辑初始化（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/edit.do")
+    public BwResult edit(@RequestBody SwCompareDetail request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：对比明细不支持单行更新；差异原因维护请走 {@code /detail/saveReason.do}
+     * （LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/detail/update.do")
+    public BwResult update(@RequestBody SwCompareDetail mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 构造「只读拒绝」统一失败态：明细由重算整体产出，不提供单行写入口。
+     *
+     * @return 统一失败态
+     */
+    private BwResult readOnlyRejected() {
+        return BwResult.fail("对比明细仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除");
     }
 
     /**

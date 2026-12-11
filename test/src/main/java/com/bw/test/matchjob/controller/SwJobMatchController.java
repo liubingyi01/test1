@@ -2,6 +2,7 @@ package com.bw.test.matchjob.controller;
 
 import com.bw.biz.matchjob.model.SwJobMatch;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.IdsReq;
 import com.bw.core.dto.PageResp;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
@@ -45,6 +46,13 @@ import java.util.List;
  * <p><b>权限</b>：菜单权限由 {@code sw_matchjob} / {@code sw_unmatched} / {@code sw_stdjob}
  * 承载（§6.4）；按钮权限需求未要求，故本类<b>不加</b>按钮级权限注解。</p>
  *
+ * <p><b>写端点治理（LARI-10 R1-2）</b>：框架基类 {@code ExtendController} 公开继承
+ * {@code add / save / delete / deleteBatch / edit / update} 六个写端点。匹配表唯一的写入口是
+ * {@code /matchjob/run.do} 的按工程先删后插重算（两类匹配同事务重建），单行增删改会绕过
+ * 批次重建语义、与 {@code match_status} 口径失真，故本类把 6 个继承写方法<b>全部覆写为
+ * 只读拒绝</b>，路径保持 {@code /matchjob/{add|save|delete|deleteBatch|edit|update}.do}，
+ * 不与其他 Controller 的注册路径重叠。</p>
+ *
  * @author 开发工程师
  */
 @RestController
@@ -67,6 +75,90 @@ public class SwJobMatchController extends ExtendController<SwJobMatch> {
     @Override
     protected IBaseAppService<SwJobMatch> getBaseAppService() {
         return swJobMatchAppService;
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持单行新增（LARI-10 R1-2 写端点治理）。
+     *
+     * <p>匹配行只由 {@code /matchjob/run.do} 按工程先删后插重算产出，单行写入会让
+     * {@code match_status} 与统计口径失真；触发匹配请走 {@code /matchjob/run.do}。</p>
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/add.do")
+    public BwResult add(@RequestBody SwJobMatch request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持单行保存（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/save.do")
+    public BwResult save(@RequestBody SwJobMatch mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持单行删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/delete.do")
+    public BwResult delete(@RequestBody SwJobMatch request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持批量删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/deleteBatch.do")
+    public BwResult deleteBatch(@RequestBody IdsReq request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持编辑初始化（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/edit.do")
+    public BwResult edit(@RequestBody SwJobMatch request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：匹配结果不支持单行更新（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/update.do")
+    public BwResult update(@RequestBody SwJobMatch mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 构造「只读拒绝」统一失败态：匹配结果由重算整体产出，不提供单行写入口。
+     *
+     * @return 统一失败态
+     */
+    private BwResult readOnlyRejected() {
+        return BwResult.fail("匹配结果仅由 /matchjob/run.do 重算写入，不支持单行新增/修改/删除");
     }
 
     /**

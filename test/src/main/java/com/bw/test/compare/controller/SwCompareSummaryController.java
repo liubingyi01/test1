@@ -2,6 +2,7 @@ package com.bw.test.compare.controller;
 
 import com.bw.biz.compare.model.SwCompareSummary;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.IdsReq;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
 import com.bw.log.annotation.OperateLog;
@@ -24,12 +25,16 @@ import org.springframework.web.bind.annotation.RestController;
  * 直接复用父类实现，本页只会拿到 {@code summaryType} 一组选项
  * （设计 §5.2.5 / §6.3 数据源绑定契约）。</p>
  *
- * <p><b>只读边界</b>：本模块的汇总行只由 {@code /compare/run.do} 重算产出。
- * 父类会带出 {@code add/save/delete/update/edit/deleteBatch} 六个写端点，
- * 但它们经本 Controller 触达的是「按主键单行增删改」，与设计 §3.3 ①
- * 「按工程先删后插」的整批重建语义冲突，会造出跨批次的混合数据。
- * 本切片的写禁令不允许改框架，故按 S4 既有先例在 AppService 侧兜底
- * （见 {@code SwCompareSummaryAppService} 的只读说明）；本类只做接口投影。</p>
+ * <p><b>只读边界（LARI-10 R1-2 写端点治理）</b>：本模块的汇总行只由 {@code /compare/run.do}
+ * 重算产出（设计 §3.3 ①「按工程先删后插」是唯一的写入口）。父类 {@code ExtendController}
+ * 会带出 {@code add/save/delete/deleteBatch/edit/update} 六个写端点，其单行增删改语义与
+ * 整批重建冲突，会造出跨批次的混合数据——此前「写操作由 AppService 层拦截」的说法<b>不成立</b>
+ * （{@code SwCompareSummaryAppService} 并无写拦截，仅继承通用实现），现按
+ * {@code SwMaterialPriceRefController} 的既有正例，由<b>本类覆写全部 6 个继承写方法并统一拒绝</b>，
+ * 把禁令落在真正生效的接口边界上。覆写路径统一落 {@code /compare/summary/*.do} 段，
+ * 与 {@link SwCompareDetailController} 的 {@code /compare/detail/*.do} 互不重叠，
+ * 消除两 Controller 共用裸前缀 {@code /compare} 时继承端点同 path + 同 POST 双注册
+ * （Spring 启动期 ambiguous mapping）的风险；前端既有调用路径不受影响。</p>
  *
  * <p><b>权限</b>：菜单权限由 {@code sw_costs} 承载（设计 §6.4）；
  * 按钮权限需求未要求，故本类<b>不加</b>按钮级权限注解。</p>
@@ -56,6 +61,91 @@ public class SwCompareSummaryController extends ExtendController<SwCompareSummar
     @Override
     protected IBaseAppService<SwCompareSummary> getBaseAppService() {
         return swCompareSummaryAppService;
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持单行新增（LARI-10 R1-2 写端点治理）。
+     *
+     * <p>汇总行只由 {@code /compare/run.do} 按工程先删后插重算产出（设计 §3.3 ①），
+     * 单行写入会造出跨批次的混合数据。覆写同时把路径钉在 {@code /compare/summary/add.do}，
+     * 与明细 Controller 的 {@code /compare/detail/*} 段不重叠，消除双注册。</p>
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/add.do")
+    public BwResult add(@RequestBody SwCompareSummary request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持单行保存（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/save.do")
+    public BwResult save(@RequestBody SwCompareSummary mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持单行删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/delete.do")
+    public BwResult delete(@RequestBody SwCompareSummary request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持批量删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/deleteBatch.do")
+    public BwResult deleteBatch(@RequestBody IdsReq request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持编辑初始化（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/edit.do")
+    public BwResult edit(@RequestBody SwCompareSummary request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：成本汇总不支持单行更新（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/summary/update.do")
+    public BwResult update(@RequestBody SwCompareSummary mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 构造「只读拒绝」统一失败态：汇总由重算整体产出，不提供单行写入口。
+     *
+     * @return 统一失败态
+     */
+    private BwResult readOnlyRejected() {
+        return BwResult.fail("成本汇总仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除");
     }
 
     /**

@@ -2,6 +2,7 @@ package com.bw.test.matchjob.controller;
 
 import com.bw.biz.matchjob.model.SwStdJobRef;
 import com.bw.core.controller.ExtendController;
+import com.bw.core.dto.IdsReq;
 import com.bw.core.txn.IBaseAppService;
 import com.bw.framework.dto.BwResult;
 import com.bw.log.annotation.OperateLog;
@@ -23,9 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p><b>只读约束</b>：本类<b>只复用</b>框架的 {@code index / load}，不提供
  * {@code add / update / delete}。标准作业条目由三库同步维护，业务侧不得改动
- * （设计 §12.2 第 5 项：三库数据的增量同步不属本期，表结构仅预留字段）。</p>
+ * （设计 §12.2 第 5 项：三库数据的增量同步不属本期，表结构仅预留字段）。
+ * 框架基类 {@code ExtendController} 公开继承的 {@code add / save / delete /
+ * deleteBatch / edit / update} 六个写端点，此前未覆写、仍会注册成可用的单行写入口
+ * （与只读约束矛盾），现按 {@code SwMaterialPriceRefController} 正例<b>全部覆写为
+ * 只读拒绝</b>（LARI-10 R1-2 写端点治理），路径保持
+ * {@code /matchjob/stdJob/{add|save|delete|deleteBatch|edit|update}.do}。</p>
  *
- * <p><b>路径约定</b>：类级 {@code /matchjob/stdJob}，与设计 §5.1 接口 7 一致。</p>
+ * <p><b>路径约定</b>：类级 {@code /matchjob/stdJob}，与设计 §5.1 接口 7 一致；
+ * 与 {@link SwJobMatchController} 的 {@code /matchjob/*} 各段互不重叠。</p>
  *
  * <p><b>权限</b>：菜单权限由 {@code sw_stdjob} 承载（§6.4）；按钮权限需求未要求，不加按钮权限注解。</p>
  *
@@ -51,6 +58,89 @@ public class SwStdJobRefController extends ExtendController<SwStdJobRef> {
     @Override
     protected IBaseAppService<SwStdJobRef> getBaseAppService() {
         return swStdJobRefAppService;
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持单行新增（LARI-10 R1-2 写端点治理）。
+     *
+     * <p>条目由三库同步维护（设计 §12.2 第 5 项），业务侧只读。</p>
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/add.do")
+    public BwResult add(@RequestBody SwStdJobRef request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持单行保存（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/save.do")
+    public BwResult save(@RequestBody SwStdJobRef mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持单行删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/delete.do")
+    public BwResult delete(@RequestBody SwStdJobRef request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持批量删除（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/deleteBatch.do")
+    public BwResult deleteBatch(@RequestBody IdsReq request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持编辑初始化（LARI-10 R1-2 写端点治理）。
+     *
+     * @param request 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/edit.do")
+    public BwResult edit(@RequestBody SwStdJobRef request) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 只读拒绝：标准作业条目不支持单行更新（LARI-10 R1-2 写端点治理）。
+     *
+     * @param mainModel 请求参数，忽略
+     * @return 统一失败态
+     */
+    @Override
+    @PostMapping("/update.do")
+    public BwResult update(@RequestBody SwStdJobRef mainModel) {
+        return readOnlyRejected();
+    }
+
+    /**
+     * 构造「只读拒绝」统一失败态：三库数据业务侧只读（BR 口径同价格库只读先例）。
+     *
+     * @return 统一失败态
+     */
+    private BwResult readOnlyRejected() {
+        return BwResult.fail("标准作业条目由三库同步维护，业务侧只读，不支持单行新增/修改/删除");
     }
 
     /**
