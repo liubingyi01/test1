@@ -2,7 +2,7 @@
 
 ## 覆盖范围与证据强度声明
 
-覆盖 `web/src/api/**`（9 个文件：`example.js`、`log.js`、`login.js`、`message.js`、`process.js`、`systemAdmin.js`、`timing.js`、`business/demo.js`、`business/techProject.js`）。全部条目由检索命令机械提取，命令见「复现命令」。
+覆盖 `web/src/api/**`（15 个文件：框架/示例 9 个——`example.js`、`log.js`、`login.js`、`message.js`、`process.js`、`systemAdmin.js`、`timing.js`、`business/demo.js`、`business/techProject.js`；**LARI-4 业务 6 个（2026-12-11 补）——`submission.js`、`extract.js`、`matchjob.js`、`material.js`、`compare.js`、`result.js`**）。全部条目由检索命令机械提取，命令见「复现命令」。
 
 ## API 调用台账（逐函数一行）
 
@@ -112,6 +112,86 @@
 | 登录示例 | POST | `/doLogin.do` | `web/src/api/example.js:5-6` | `views/example/demo_*` |
 | 用户信息示例 | POST | `/getUserInfo.do` | `web/src/api/example.js:11-12` | 同上 |
 
+### `web/src/api/submission.js`（送审导入，LARI-4，9 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `batchImport` | POST | `/submission/batchImport.do` | `web/src/api/submission.js:18-20` | `views/submission/import/index.vue:95` |
+| `singleImport` | POST | `/submission/singleImport.do` | `web/src/api/submission.js:31-33` | 同上 |
+| `batchProgress` | POST | `/submission/batchProgress.do` | `web/src/api/submission.js:44-46` | 同上 |
+| `batchDetail` | POST | `/submission/batchDetail.do` | `web/src/api/submission.js:55-57` | 同上 |
+| `initSwProjectIndex` | POST | `/submission/project/index.do` | `web/src/api/submission.js:67-69` | `views/submission/project/index.vue:61` |
+| `loadSwProject` | POST | `/submission/project/load.do` | `web/src/api/submission.js:78-80` | 工程表 `bw-table url=`（`views/submission/project/index.vue:15`） |
+| `queryVoltageOptions` | POST | `/submission/project/voltageOptions.do` | `web/src/api/submission.js:90-92` | `views/submission/project/index.vue:61` |
+| `deleteSwProject` | POST | `/submission/project/delete.do` | `web/src/api/submission.js:101-103` | 同上 |
+| `reprocessSwProject` | POST | `/submission/project/reprocess.do` | `web/src/api/submission.js:112-114` | 同上 |
+
+### `web/src/api/extract.js`（造价提取，LARI-4，7 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `runExtract` | POST | `/extract/run.do` | `web/src/api/extract.js:20-22` | `views/extract/result/index.vue:132` |
+| `extractOverview` | POST | `/extract/overview.do` | `web/src/api/extract.js:32-34` | 同上 |
+| `initSwQuotaIndex` | POST | `/extract/quota/index.do` | `web/src/api/extract.js:44-46` | 同上 |
+| `loadSwQuota` | POST | `/extract/quota/load.do` | `web/src/api/extract.js:55-57` | 定额表 `bw-table url=`（`views/extract/result/index.vue:51`） |
+| `loadUnmatchedCode` | POST | `/extract/quota/unmatchedCode.do` | `web/src/api/extract.js:66-68` | `views/extract/result/index.vue:132` |
+| `initSwProposalIndex` | POST | `/extract/proposal/index.do` | `web/src/api/extract.js:78-80` | 同上 |
+| `loadSwProposal` | POST | `/extract/proposal/load.do` | `web/src/api/extract.js:89-91` | 建议书表 `bw-table url=`（`views/extract/result/index.vue:89`） |
+
+### `web/src/api/matchjob.js`（标准作业匹配，LARI-4，8 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `runMatch` | POST | `/matchjob/run.do` | `web/src/api/matchjob.js:17-19` | `views/matchjob/result/index.vue:154` |
+| `initSwJobMatchIndex` | POST | `/matchjob/match/index.do` | `web/src/api/matchjob.js:29-31` | `views/matchjob/result/index.vue`、`views/matchjob/unmatched/index.vue:45` |
+| `loadSwJobMatch` | POST | `/matchjob/match/load.do` | `web/src/api/matchjob.js:41-43` | 匹配表 `bw-table url=`（`views/matchjob/result/index.vue:42/:91`） |
+| `loadUnmatched` | POST | `/matchjob/match/unmatched.do` | `web/src/api/matchjob.js:53-55` | `views/matchjob/unmatched/index.vue:45` |
+| `loadCandidates` | POST | `/matchjob/match/candidates.do` | `web/src/api/matchjob.js:65-67` | `views/matchjob/result/index.vue:154` |
+| `loadMatchSummary` | POST | `/matchjob/summary.do` | `web/src/api/matchjob.js:78-80` | 同上 |
+| `initSwStdJobIndex` | POST | `/matchjob/stdJob/index.do` | `web/src/api/matchjob.js:91-93` | 无 JS import 调用（`views/matchjob/stdJob/index.vue` 仅引 `./custom`，`:48`） |
+| `loadSwStdJob` | POST | `/matchjob/stdJob/load.do` | `web/src/api/matchjob.js:102-104` | 标准作业表 `bw-table url=`（`views/matchjob/stdJob/index.vue:17`） |
+
+### `web/src/api/material.js`（装置性材料，LARI-4，8 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `runMaterial` | POST | `/material/run.do` | `web/src/api/material.js:17-19` | `views/material/list/index.vue:138` |
+| `initSwMaterialItemIndex` | POST | `/material/item/index.do` | `web/src/api/material.js:29-31` | 同上 |
+| `loadSwMaterialItem` | POST | `/material/item/load.do` | `web/src/api/material.js:41-43` | 明细表 `bw-table url=`（`views/material/list/index.vue:46`） |
+| `loadMaterialUnmatched` | POST | `/material/item/unmatched.do` | `web/src/api/material.js:53-55` | `views/material/list/index.vue:138` |
+| `loadMaterialSummary` | POST | `/material/summary.do` | `web/src/api/material.js:65-67` | 同上 |
+| `loadMaterialCandidates` | POST | `/material/item/candidates.do` | `web/src/api/material.js:77-79` | 同上 |
+| `initSwMaterialPriceIndex` | POST | `/material/price/index.do` | `web/src/api/material.js:89-91` | `views/material/price/index.vue:37` |
+| `loadSwMaterialPrice` | POST | `/material/price/load.do` | `web/src/api/material.js:100-102` | 价格库表 `bw-table url=`（`views/material/price/index.vue:24`） |
+
+### `web/src/api/compare.js`（作业对比，LARI-4，8 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `runCompare` | POST | `/compare/run.do` | `web/src/api/compare.js:18-20` | `views/compare/detail/index.vue:143` |
+| `initSwCompareDetailIndex` | POST | `/compare/detail/index.do` | `web/src/api/compare.js:30-32` | 同上 |
+| `loadSwCompareDetail` | POST | `/compare/detail/load.do` | `web/src/api/compare.js:42-44` | 明细表 `bw-table url=`（`views/compare/detail/index.vue:36`） |
+| `saveCompareReason` | POST | `/compare/detail/saveReason.do` | `web/src/api/compare.js:55-57` | `views/compare/detail/index.vue:143` |
+| `loadCompareThreshold` | POST | `/compare/threshold.do` | `web/src/api/compare.js:65-67` | 同上 |
+| `loadCompareOverThreshold` | POST | `/compare/detail/overThreshold.do` | `web/src/api/compare.js:75-77` | 同上 |
+| `initSwCompareSummaryIndex` | POST | `/compare/summary/index.do` | `web/src/api/compare.js:87-89` | `views/compare/summary/index.vue:63` |
+| `loadSwCompareSummary` | POST | `/compare/summary/load.do` | `web/src/api/compare.js:98-100` | 汇总表 `bw-table url=`（`views/compare/summary/index.vue:30`） |
+
+### `web/src/api/result.js`（对比成果，LARI-4，8 个函数全 POST）
+
+| 导出函数 | 请求方法 | 后端 URL | 定义位置 `路径:行号` | 调用方页面 |
+|---|---|---|---|---|
+| `initSwResultIndex` | POST | `/result/index.do` | `web/src/api/result.js:24-26` | `views/result/view/index.vue:101` |
+| `loadSwResultCompare` | POST | `/result/compare/load.do` | `web/src/api/result.js:36-38` | 对比表 `bw-table url=`（`views/result/view/index.vue:19`） |
+| `loadSwResultMaterial` | POST | `/result/material/load.do` | `web/src/api/result.js:48-50` | 材料表 `bw-table url=`（`views/result/view/index.vue:43`） |
+| `queryExportableProjects` | POST | `/result/exportableProjects.do` | `web/src/api/result.js:61-63` | 工程选择表 `bw-table url=`（`views/result/view/index.vue:67`） |
+| `exportSwResultBatch` | POST | `/result/exportBatch.do` | `web/src/api/result.js:79-81` | `views/result/view/index.vue:101` |
+| `exportSwResultOne` | POST | `/result/exportOne.do` | `web/src/api/result.js:93-95` | 同上 |
+| `querySwResultProgress` | POST | `/result/exportProgress.do` | `web/src/api/result.js:108-110` | 同上 |
+| `downloadExportFile` | POST | `/sys/att/download.do`〔**框架附件端点复用**，非 sw 业务端点〕 | `web/src/api/result.js:123-125` | 同上 |
+
+> **LARI-4 业务 api 台账口径说明**：① 6 文件共 48 个导出函数（47 条业务 URL + 1 条框架 `/sys/att/download.do` 复用），全部 POST，与 `10-检索/11-前后端对照总表.md` 口径一致；② 6 文件 `load*.do`/`init*.do` 双轨模式——JS 导出函数供按钮触发，表格分页数据由 `bw-table` 组件 `url=` 属性直连（定义行号来自 `git grep -n "url:"`，调用行号来自 `git grep -n "from '@/api/<域>'"` 与 `git grep -n 'url='` 双重核实）。
+
 ## 复现命令
 
 ```bash
@@ -124,6 +204,6 @@ rg -n "export (const|function)" --glob "web/src/api/**/*.js"
 
 ## 未覆盖 / 缺口
 
-- **本项目业务 API 全部缺失**：`web/src/api/` 现有 9 个文件全部服务于框架平台管理或示例（`/xxx/*`、`/techProject/*`），**无任何服务于「标准作业对比」需求的接口封装**。下游设计的新 API 文件与函数均为「新建」。
-- **后端侧对不上**：本台账列出的 URL（如 `/sys/menu/load.do`、`/sys/quartzJob/load.do`）在本仓库**无对应 Controller**（`20-后端/21-接口台账.md#端点台账逐端点一行` 命中 0）——它们由 bw-boot runtime 包提供。**前端 URL 只证明「调用点存在」，不证明「后端实现存在」**（C 级证据）。
+- ~~**本项目业务 API 全部缺失**~~ **已闭合（2026-12-11，LARI-4）**：`web/src/api/` 现有 15 个文件，其中业务 6 个（`submission/extract/matchjob/material/compare/result.js`，共 48 个导出函数）台账见上方各节；框架/示例 9 个文件不变。
+- **后端侧对不上（仅适用框架/示例段）**：本台账框架段列出的 URL（如 `/sys/menu/load.do`、`/sys/quartzJob/load.do`）在本仓库**无对应 Controller**（`20-后端/21-接口台账.md#端点台账逐端点一行` 命中 0）——它们由 bw-boot runtime 包提供。**前端 URL 只证明「调用点存在」，不证明「后端实现存在」**（C 级证据）。**业务段不适用此条**：6 个业务 api 文件的 47 条业务 URL 中 42 条命中本仓库显式 Controller 端点，另 5 条（`*/index.do`、`/submission/project/delete.do`）由框架 `ExtendController` 通用路由响应（证据链见 `10-检索/11-前后端对照总表.md` 表下注）。
 - `/techProject/*` 有前端封装但**无调用方页面**，为骨架预置的业务示例，实际未接入。
