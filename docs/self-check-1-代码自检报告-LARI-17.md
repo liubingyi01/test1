@@ -5,7 +5,8 @@
 > 不带 `[GATE:REVIEW]`。
 >
 > 被检产物：LARI-17 全部交付物（SQL / 后端 / 前端 / 单测）
-> 基线：`feat/LARI-4-standard-job-compare` @ `fcc2392`（含 S1~S4 + LARI-19）
+> 基线：`feat/LARI-4-standard-job-compare` @ `1fa2a91`（含 S1~S4 + LARI-19 + S4 的 DDL 修复）
+> 本切片提交：`cdb6eb7`（变基于 `1fa2a91` 之上）
 > 设计依据：`docs/design/LARI-5/05-作业对比分析-设计.md`（v1，G2 已放行）
 > 需求依据：`docs/requirements/LARI-5/05-作业对比分析.md`（v2）
 
@@ -17,7 +18,7 @@
 
 | 重点等级 | 重点内容 | 产物位置 | 状态 | 人工核验动作 |
 |---|---|---|---|---|
-| **🔴 ★核心关注点** | **`docs/sql/01-ddl.sql` 在 S4 提交（`ece5bf1`）时被写坏，导致 `t_sw_std_job_ref` / `t_sw_material_price_ref` / `t_sw_job_match` / `t_sw_material_item` 四张表的建表语句互相串段、文件尾部残留孤立索引行，整份 DDL 无法执行。** 本切片按「不得改写/重排/删除他人段落」的共享文件规则本无权改动 S3/S4 段落，但**不修则本切片的两张新表也无法随同一份 DDL 落地**（文件整体语法无效），故做了**仅恢复原文结构、不改变任何列/索引语义**的最小修复：按 `git show b8e69c8`（S3 完成态）与设计 04 §4.1 的原文逐段还原，并用 `CREATE TABLE` 计数 10 / `) COMMENT=` 计数 10 双向校验闭合。**这是一次跨切片的越界修复，必须由人工确认。** | `docs/sql/01-ddl.sql:158-310`（修复段）；对照 `git show b8e69c8:docs/sql/01-ddl.sql`、`docs/design/LARI-5/04-装置性材料匹配-设计.md:90-153` | ⚠️ | **请判定**：(A) 接受本次「只还原结构」的修复，S4 的交付视为带此缺陷合入（推荐——否则 S4 的 DDL 从未真正可用）；(B) 由 S4 负责人（LARI-16）在本切片之后单独提一个修复提交，本切片回滚对 S3/S4 段落的改动。**另请确认 S4 的 G3 审查是否漏检了这项**（草案中的 `INDEX idx_source (source_type, source_id)` 出现在 `t_sw_material_item` 上，而该表没有这两列）。 |
+| **🔴 ★核心关注点** | **`docs/sql/01-ddl.sql` 曾因 S4 提交（`ece5bf1`）的插入位置错误而四表串段、整份 DDL 不可执行——该缺陷已由 S4 在 `1fa2a91` 独立修复（以 `45da49d` 为基准重建，纯追加）。本切片**变基到 `1fa2a91` 之上重新追加自己的两段**，不再做任何跨切片修复，`git diff --numstat 1fa2a91` 对本切片产出为 **79/0（纯追加，未改写他人任何段落）**。**但这项跨切片缺陷本身值得记录：它说明「用 `mvn compile` 通过代替 SQL 语义检查」是无效校验**（Maven 不读 `docs/sql/`）。本切片的 SQL 校验改用语句级切分：去注释后按 `;` 切分 → 12 条语句全部括号平衡 → 12 个 `CREATE TABLE` 与 12 个 `) COMMENT='` 一一对应 → 逐条尾串核对表名与收尾。 | `docs/sql/01-ddl.sql`（S1~S4 段落逐字节取自 `1fa2a91`；S5 两表自文件尾追加）；对照 `git diff --numstat 1fa2a91`、`git show 1fa2a91:docs/sql/01-ddl.sql` | ✅ | **请确认**：(A) S5 的两段追加未触碰 S1~S4（已由 `numstat 79/0` 证明）；(B) 建议 G3 把「`docs/sql/*.sql` 必须有语句级校验结论」写入审查清单——本次 S4 的缺陷是靠人工补救的，同一模式若不进清单会复发。 |
 | **🔴 ★特别关注** | **`t_sw_compare_detail` 与 `t_sw_job_match` 的关联键在重算后可能失效，导致 BR-011「重算不清空差异原因」在部分场景下无法兑现。** 设计 §7.2 步骤 2 指定用 `job_match_id` 作为原因快照的键，但 03 的 `t_sw_job_match` 本身也是「按工程先删后插」重建、主键为随机 UUID。因此**只要用户先重跑 03 匹配、再跑 05 对比**，所有 `job_match_id` 都会变化，`ReasonPreserver` 必然全部未命中。本切片已按设计实现（命中则回填、未命中则如实返回 `false` 并计入回执，**不静默**），单测覆盖了「未命中返回 false」的分支。 | `test/src/main/java/com/bw/test/compare/support/ReasonPreserver.java`（`snapshot` / `restore`）；`test/src/test/java/com/bw/test/compare/support/ReasonPreserverTest.java`（`shouldReturnFalseWhenNoSnapshot`） | ⚠️ | **请判定**：该失效场景是否可接受？**(A) 接受**（推荐：本期链路是「导入→提取→匹配→对比」顺序执行，正常流程下 03 不会在 05 之后被单独重跑）；**(B) 改为按 `(project_id, source_code, source_name)` 等业务键回填**——但需改设计 §7.2 并确认业务键在同一工程内唯一。若无人工确认，本项**不阻断交付**，但必须在 G3 报告中留痕。 |
 | **关注点** | **资产成本恒为「未分类」一行**：设计 §12.2 第 2 项把「资产分类的来源与层级」列为能力边界，需求 §10 第 3 项承认是待确认项。本切片按 §7.2 步骤 9 的既定假设（`data_issue='未分类'`）落地，**未擅自新增分类字段**。 | `test/src/main/java/com/bw/test/compare/support/AssetCostStrategy.java`；`t_sw_compare_summary.data_issue` | ✅ | 确认本期口径可接受；后续补分类字段时只需改该策略实现，`CostSummaryStrategy` 契约不变。 |
 | **关注点** | **项目成本按「工程自身即一级项目」降级**：`t_sw_project` 无上级项目字段，需求 §10 第 4 项的假设（由文件夹层级推定）本期不成立。本切片按 §7.2 步骤 9 产出**一行**并标注 `按工程汇总`。 | `test/src/main/java/com/bw/test/compare/support/ProjectCostStrategy.java` | ✅ | 确认降级口径可接受（已与需求 §10 第 4 项假设一致）。 |
@@ -27,7 +28,7 @@
 
 | # | 类别 | 产物 | 状态 |
 |---|---|---|---|
-| 1 | SQL | `docs/sql/01-ddl.sql` 追加 `t_sw_compare_detail` / `t_sw_compare_summary`（2 张表 / 23 列 / 9 索引），并修复 S3+S4 段落断裂 | ✅ |
+| 1 | SQL | `docs/sql/01-ddl.sql` 追加 `t_sw_compare_detail` / `t_sw_compare_summary`（2 张表 / 9 索引）；**纯追加 79 行、0 行删除**（S1~S4 段落逐字节取自 `1fa2a91`） | ✅ |
 | 2 | SQL | `docs/sql/02-dict.sql` 追加 `SW_DIFF_FLAG` / `SW_DIFF_DIMENSION` / `SW_COST_SUMMARY_TYPE`（3 字典 / 11 码值） | ✅ |
 | 3 | SQL | `docs/sql/04-menu.sql` 追加 `sw_compare` / `sw_costs` 两行（`PARENT_ID` 指向 `sw_root`） | ✅ |
 | 4 | 后端 Model | `SwCompareDetail` / `SwCompareSummary` | ✅ 新建 |
@@ -130,8 +131,8 @@ mvn test  →  Tests run: 378, Failures: 0, Errors: 0, Skipped: 0
 
 ### 偏差登记（5 项，均为已授权 / 已上报 / 已按设计假设落地）
 
-1. **修复了 S3+S4 的 DDL 段落断裂**（🔴 ★核心关注点，见首节）：超出本切片写权限的越界修复，
-   按原文最小还原，**必须人工确认**。
+1. **不再越界修复 S3/S4 的 DDL**（🔴 ★核心关注点，见首节）：S4 已在 `1fa2a91` 独立修复该缺陷，
+   本切片变基其上并只追加自己的两段（`numstat 79/0`）。**本切片对他人段落零改动。**
 2. **BR-011 在「先重跑 03 再跑 05」时无法兑现**（🔴 ★特别关注，见首节）：按设计用
    `job_match_id` 作快照键，未命中时如实返回失败并计入回执，**不静默**。
 3. **`bw-dynamic-table-header` 未加表头配置**：设计 §9 标注「需先建 `t_dync_tb_head`（同 02/03/04）」，
@@ -181,8 +182,9 @@ mvn test  →  Tests run: 378, Failures: 0, Errors: 0, Skipped: 0
 
 ## 九、已知待确认项（交接给 PM / G3）
 
-1. 🔴 **S4 的 DDL 段落断裂修复** —— 见首节★核心关注点。**建议选项 A**（接受本次只还原结构的最小修复），
-   并请确认 S4 的 G3 审查是否漏检。
+1. 🔴 **SQL 产物需要语句级校验** —— 见首节★核心关注点。S4 的 DDL 断裂已在 `1fa2a91` 修复，
+   本切片变基其上只做纯追加。**建议把「`docs/sql/*.sql` 语句级校验结论」写入 G3 审查清单**，
+   否则「用 `mvn compile` 代替 SQL 检查」这一漏报模式会复发。
 2. 🔴 **BR-011 在先重跑 03 后失效** —— 见首节★特别关注。**建议选项 A**（接受本期口径）。
 3. `bw-dynamic-table-header` 表头配置 —— 建议与 02/03/04 统一补齐（本切片未单独引入，避免不一致）。
 4. 资产成本「未分类」/ 项目成本「按工程汇总」的降级口径 —— 建议确认与需求 §10 第 3、4 项假设一致。
