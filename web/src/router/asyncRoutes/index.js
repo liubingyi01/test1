@@ -7,13 +7,15 @@ import submission from './submission'
 import extract from './extract'
 import matchjob from './matchjob'
 import material from './material'
+import compare from './compare'
 const asyncRoutes = [ 
    ...system,
    ...el,
    ...submission,
    ...extract,
    ...matchjob,
-   ...material
+   ...material,
+   ...compare
 ]
  
 export default asyncRoutes

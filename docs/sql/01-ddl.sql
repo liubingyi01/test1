@@ -8,6 +8,7 @@
 -- v2 | 2026-12-10 | LARI-14 | 新增 t_sw_quota_item / t_sw_proposal_item 两表（Slice S2）
 -- v3 | 2026-12-10 | LARI-15 | 新增 t_sw_std_job_ref / t_sw_std_job_keyword / t_sw_job_match 三表（Slice S3）
 -- v4 | 2026-12-10 | LARI-16 | 新增 t_sw_material_price_ref / t_sw_material_item 两表（Slice S4）
+-- v5 | 2026-12-10 | LARI-17 | 新增 t_sw_compare_detail / t_sw_compare_summary 两表（Slice S5）
 -- ===================
 
 -- ============================================================
@@ -309,3 +310,81 @@ CREATE TABLE t_sw_material_item (
     INDEX idx_material_name (material_name),
     INDEX idx_price_ref_id (price_ref_id)
 ) COMMENT='装置性材料明细与匹配结果';
+
+-- ============================================================
+-- LARI-17（Slice S5 作业对比分析）：作业对比明细 / 成本对比汇总两表
+-- 设计依据：docs/design/LARI-5/05-作业对比分析-设计.md §4.1 / §4.5
+--
+-- UC-001 产出四维度差异、UC-002 打阈值标记、UC-004 维护差异原因；
+-- UC-003 产出四类成本汇总（作业 / 项目 / 设备 / 资产并列）。
+-- 不设业务唯一键：同一 job_match_id 在重算后重建，幂等靠
+-- 「按 project_id 先删后插 + 同一事务」保证（设计 §3.3 ①/②）。
+-- 本段只追加，不改写 S1~S4 段落。
+-- ============================================================
+
+-- ============================================================
+-- 作业对比明细表（UC-001 + UC-002 + UC-004 产出）
+-- ============================================================
+CREATE TABLE t_sw_compare_detail (
+    id                VARCHAR(40)   NOT NULL COMMENT '主键',
+    project_id        VARCHAR(40)   NOT NULL COMMENT '所属工程ID',
+    job_match_id      VARCHAR(40)   NOT NULL COMMENT '来源匹配结果ID（t_sw_job_match.id）',
+    job_name          VARCHAR(500)  COMMENT '明细作业名称（标准作业条目名称）',
+    device_unit       VARCHAR(50)   COMMENT '设备单位',
+    quota_code        VARCHAR(100)  COMMENT '对应定额编码',
+    job_labor         DECIMAL(18,6) COMMENT '作业人工',
+    job_material      DECIMAL(18,6) COMMENT '作业材料',
+    job_machine       DECIMAL(18,6) COMMENT '作业机械',
+    job_total         DECIMAL(18,6) COMMENT '作业合计',
+    quota_labor       DECIMAL(18,6) COMMENT '定额人工',
+    quota_material    DECIMAL(18,6) COMMENT '定额材料',
+    quota_machine     DECIMAL(18,6) COMMENT '定额机械',
+    quota_total       DECIMAL(18,6) COMMENT '定额合计',
+    diff_labor        DECIMAL(12,4) COMMENT '人工差异(%)',
+    diff_material     DECIMAL(12,4) COMMENT '材料差异(%)',
+    diff_machine      DECIMAL(12,4) COMMENT '机械差异(%)',
+    diff_total        DECIMAL(12,4) COMMENT '合计差异(%)',
+    threshold_flag    VARCHAR(20)   NOT NULL COMMENT '差异标记（字典 SW_DIFF_FLAG：NORMAL-正常 / OVER_THRESHOLD-超阈值 / INSUFFICIENT-数据不足）',
+    hit_dimensions    VARCHAR(100)  COMMENT '命中维度（字典 SW_DIFF_DIMENSION 多值，用、分隔，如「人工、合计」）',
+    threshold_value   DECIMAL(10,4) COMMENT '本次判定所用阈值（快照，便于复现）',
+    diff_reason       VARCHAR(500)  COMMENT '差异原因（人工填写，允许留空）',
+    reason_editor_id  VARCHAR(40)   COMMENT '差异原因最后修改人ID',
+    reason_editor     VARCHAR(50)   COMMENT '差异原因最后修改人姓名',
+    reason_edit_time  DATETIME      COMMENT '差异原因最后修改时间',
+    data_issue        VARCHAR(300)  COMMENT '数据标注：作业值为0未计算差异 / 定额数据缺失 / 合计与分项不一致已按分项重算 / 原因仅留档',
+    version           INT           DEFAULT 0 COMMENT '乐观锁版本号（并发修改差异原因用）',
+    creator           VARCHAR(50)   COMMENT '创建人',
+    creator_user_id   VARCHAR(40)   COMMENT '创建人ID',
+    create_time       DATETIME      COMMENT '创建时间',
+    update_time       DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_job_match_id (job_match_id),
+    INDEX idx_threshold_flag (threshold_flag),
+    INDEX idx_quota_code (quota_code)
+) COMMENT='作业对比明细';
+
+-- ============================================================
+-- 成本对比汇总表（UC-003 产出，四类并列）
+-- ============================================================
+CREATE TABLE t_sw_compare_summary (
+    id                VARCHAR(40)   NOT NULL COMMENT '主键',
+    project_id        VARCHAR(40)   NOT NULL COMMENT '所属工程ID',
+    summary_type      VARCHAR(20)   NOT NULL COMMENT '汇总维度（字典 SW_COST_SUMMARY_TYPE：JOB-作业成本 / PROJECT-项目成本 / DEVICE-设备成本 / ASSET-资产成本）',
+    object_key        VARCHAR(200)  COMMENT '对象标识（作业条目编码 / 项目标识 / 材料编码 / 资产分类编码）',
+    object_name       VARCHAR(500)  COMMENT '对象名称',
+    engineer_total    DECIMAL(18,2) COMMENT '工程侧合计',
+    standard_total    DECIMAL(18,2) COMMENT '标准侧合计',
+    cost_diff         DECIMAL(18,2) COMMENT '差额 = 工程侧 - 标准侧',
+    diff_pct          DECIMAL(10,4) COMMENT '差额占比 = 差额/工程侧 × 100，工程侧为 0 时留空',
+    item_count        INT           COMMENT '参与汇集的条目数',
+    data_issue        VARCHAR(300)  COMMENT '数据标注：材料匹配未完成 / 按工程汇总 / 未分类',
+    creator           VARCHAR(50)   COMMENT '创建人',
+    creator_user_id   VARCHAR(40)   COMMENT '创建人ID',
+    create_time       DATETIME      COMMENT '创建时间',
+    update_time       DATETIME      COMMENT '更新时间',
+    PRIMARY KEY (id),
+    INDEX idx_project_id (project_id),
+    INDEX idx_summary_type (summary_type),
+    INDEX idx_object_key (object_key)
+) COMMENT='成本对比汇总（四类并列）';
