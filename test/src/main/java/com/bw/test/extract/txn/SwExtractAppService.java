@@ -341,6 +341,51 @@ public class SwExtractAppService extends BaseAppServiceImpl<SwQuotaItem> {
     }
 
     /**
+     * 解析该工程全部造价文件，返回<b>含 BR-002 四列单价</b>的原始行
+     * （设计 04 §7.2「04 直接读 02 的 {@code QuotaTableResolver} 解析结果，同一进程内传递」）。
+     *
+     * <p><b>存在意义</b>：{@code t_sw_quota_item} 表结构<b>不含</b>「配件单价 / 单价-未计价材料 /
+     * 建筑配件单价 / 未计价材料单价」四列（02 的成本对比口径不需要它们，且本期不得改表结构）。
+     * 而 04 的 BR-002 判定必须依赖这四列，故 04 不能只读库表，需经本方法回到解析层取值。</p>
+     *
+     * <p><b>不落库、无副作用</b>：只做「取文件 → 解析 → 返回行」，不写任何表，
+     * 因此可由 04 在自身事务内安全调用。</p>
+     *
+     * <p><b>失败语义</b>：无造价文件或全部文件解析失败时返回<b>空列表</b>（不抛异常）——
+     * 是否算失败由调用方按自身用例决定（04 侧会把「无材料行」表达为 0 行而非失败）。</p>
+     *
+     * <p><b>性能</b>：只在 04 触发匹配时调用一次，且复用 02 已有的 SAX 流式解析器，
+     * 不重复实现解析逻辑（设计 04 §3.3 性能要求①）。</p>
+     *
+     * @param projectId 工程 ID，非空
+     * @return 解析出的原始行（含四列单价）；无文件或解析失败时为空列表（非 {@code null}）
+     */
+    public List<QuotaTableResolver.QuotaRow> resolveMaterialSourceRows(String projectId) {
+        List<QuotaTableResolver.QuotaRow> collected = new ArrayList<QuotaTableResolver.QuotaRow>();
+        if (projectId == null || projectId.trim().isEmpty()) {
+            return collected;
+        }
+        List<SwProjectFile> costFiles = findFilesByTypes(projectId, COST_FILE_TYPES);
+        if (costFiles.isEmpty()) {
+            return collected;
+        }
+        for (SwProjectFile file : costFiles) {
+            java.io.File physical = resolvePhysicalFile(file);
+            if (physical == null) {
+                continue;
+            }
+            QuotaTableResolver.ResolveResult result = xlsxQuotaTableResolver.resolve(physical);
+            if (!result.isSuccess()) {
+                LOG.info("材料匹配取源行时文件不可解析 projectId=" + projectId
+                        + ", file=" + file.getFileName() + ", 原因=" + result.getFailReason());
+                continue;
+            }
+            collected.addAll(result.getRows());
+        }
+        return collected;
+    }
+
+    /**
      * 提取工作量条目（UC-002，BR-005~BR-007）。
      *
      * <p><b>步骤</b>：① 取项目建议书 / 可研文件；② 读正文；③ 定位技术实施方案章节并

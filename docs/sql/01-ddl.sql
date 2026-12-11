@@ -288,7 +288,7 @@ CREATE TABLE t_sw_material_item (
     quantity        DECIMAL(18,6) COMMENT '数量',
     unit_price      DECIMAL(18,4) COMMENT '工程单价（取数规则 BR-003）',
     total_price     DECIMAL(18,2) COMMENT '工程合价（取数规则 BR-004，不补算）',
-    --- 匹配结果 ---
+    -- 匹配结果（以下为匹配结果列）
     matched_name    VARCHAR(500)  COMMENT '匹配到的库名称（大类+小类+规格型号）',
     std_unit        VARCHAR(50)   COMMENT '库中单位（用于单位一致性校验）',
     std_price       DECIMAL(18,4) COMMENT '标准单价',

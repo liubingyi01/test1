@@ -131,6 +131,35 @@ public interface QuotaTableResolver {
         private String repairUnitPrice;
 
         /**
+         * 配件单价（原值）。设计 04 §7.2 要求 02 在解析时产出，供 04 做 BR-002 四列判定。
+         *
+         * <p><b>表三甲</b>的「配件单价」列；表三乙无此列时保持 {@code null}。</p>
+         */
+        private String partsPrice;
+
+        /**
+         * 单价-未计价材料（原值）。设计 04 §7.2 要求 02 在解析时产出，供 04 做 BR-002 四列判定。
+         *
+         * <p>表三甲与表三乙都可能存在该列。</p>
+         */
+        private String unvaluedMatPrice;
+
+        /**
+         * 建筑配件单价（原值）。设计 04 §7.2 要求 02 在解析时产出，供 04 做 BR-002 四列判定。
+         *
+         * <p><b>表三乙</b>的「建筑配件单价」列；表三甲无此列时保持 {@code null}。</p>
+         */
+        private String buildPartsPrice;
+
+        /**
+         * 未计价材料单价（原值）。设计 04 §7.2 要求 02 在解析时产出，供 04 做 BR-002 四列判定。
+         *
+         * <p>与 {@link #unvaluedMatPrice} 是<b>不同的列</b>：前者对应表头「单价-未计价材料」，
+         * 本字段对应表头「未计价材料单价」，两者在部分客户模板中并存。</p>
+         */
+        private String unvaluedMatPrice2;
+
+        /**
          * 该行被排除的原因：{@code 汇总行} / {@code 无定额编码}；正常行为 {@code null}。
          *
          * <p>非空表示该行<b>不进入</b>正常条目列表，而是进入「未取到定额编码清单」。</p>
@@ -231,6 +260,78 @@ public interface QuotaTableResolver {
 
         public void setRepairUnitPrice(String repairUnitPrice) {
             this.repairUnitPrice = repairUnitPrice;
+        }
+
+        /**
+         * 返回配件单价（原值，表三甲）。
+         *
+         * @return 配件单价；该表无此列或未取到为 {@code null}
+         */
+        public String getPartsPrice() {
+            return partsPrice;
+        }
+
+        /**
+         * 设置配件单价（原值，表三甲）。
+         *
+         * @param partsPrice 配件单价
+         */
+        public void setPartsPrice(String partsPrice) {
+            this.partsPrice = partsPrice;
+        }
+
+        /**
+         * 返回单价-未计价材料（原值）。
+         *
+         * @return 单价-未计价材料；该表无此列或未取到为 {@code null}
+         */
+        public String getUnvaluedMatPrice() {
+            return unvaluedMatPrice;
+        }
+
+        /**
+         * 设置单价-未计价材料（原值）。
+         *
+         * @param unvaluedMatPrice 单价-未计价材料
+         */
+        public void setUnvaluedMatPrice(String unvaluedMatPrice) {
+            this.unvaluedMatPrice = unvaluedMatPrice;
+        }
+
+        /**
+         * 返回建筑配件单价（原值，表三乙）。
+         *
+         * @return 建筑配件单价；该表无此列或未取到为 {@code null}
+         */
+        public String getBuildPartsPrice() {
+            return buildPartsPrice;
+        }
+
+        /**
+         * 设置建筑配件单价（原值，表三乙）。
+         *
+         * @param buildPartsPrice 建筑配件单价
+         */
+        public void setBuildPartsPrice(String buildPartsPrice) {
+            this.buildPartsPrice = buildPartsPrice;
+        }
+
+        /**
+         * 返回未计价材料单价（原值）。
+         *
+         * @return 未计价材料单价；该表无此列或未取到为 {@code null}
+         */
+        public String getUnvaluedMatPrice2() {
+            return unvaluedMatPrice2;
+        }
+
+        /**
+         * 设置未计价材料单价（原值）。
+         *
+         * @param unvaluedMatPrice2 未计价材料单价
+         */
+        public void setUnvaluedMatPrice2(String unvaluedMatPrice2) {
+            this.unvaluedMatPrice2 = unvaluedMatPrice2;
         }
 
         public String getRowReason() {

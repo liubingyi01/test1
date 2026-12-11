@@ -283,6 +283,18 @@ public class XlsxQuotaTableResolver implements QuotaTableResolver {
         /** 表头列位置：修缮单价列（仅表三乙）。 */
         private int colRepairUnitPrice = -1;
 
+        /** 表头列位置：配件单价列（表三甲，设计 04 BR-002 四列之一）。 */
+        private int colPartsPrice = -1;
+
+        /** 表头列位置：单价-未计价材料列（设计 04 BR-002 四列之一）。 */
+        private int colUnvaluedMatPrice = -1;
+
+        /** 表头列位置：建筑配件单价列（表三乙，设计 04 BR-002 四列之一）。 */
+        private int colBuildPartsPrice = -1;
+
+        /** 表头列位置：未计价材料单价列（设计 04 BR-002 四列之一）。 */
+        private int colUnvaluedMatPrice2 = -1;
+
         /** 已收集到的数据行。 */
         private final List<QuotaRow> rows = new ArrayList<QuotaRow>();
 
@@ -428,7 +440,18 @@ public class XlsxQuotaTableResolver implements QuotaTableResolver {
             for (Map.Entry<Integer, String> e : currentRow.entrySet()) {
                 String text = e.getValue();
                 int col = e.getKey().intValue();
-                if (text.contains("编制依据") || text.contains("定额编号") || text.contains("定额编码")) {
+                // 🔴 设计 04 BR-002 四列单价：必须在通用「材料」「单价」判定之前，
+                // 否则「单价-未计价材料」「未计价材料单价」会被「材料」分支吞掉，
+                // 且「建筑配件单价」包含「配件单价」子串，故先判更长的那个。
+                if (text.contains("建筑配件单价")) {
+                    colBuildPartsPrice = col;
+                } else if (text.contains("配件单价")) {
+                    colPartsPrice = col;
+                } else if (text.contains("单价-未计价材料") || text.contains("单价—未计价材料")) {
+                    colUnvaluedMatPrice = col;
+                } else if (text.contains("未计价材料单价")) {
+                    colUnvaluedMatPrice2 = col;
+                } else if (text.contains("编制依据") || text.contains("定额编号") || text.contains("定额编码")) {
                     colQuotaCode = col;
                 } else if (text.contains("单位") && colUnit < 0) {
                     colUnit = col;
@@ -506,6 +529,11 @@ public class XlsxQuotaTableResolver implements QuotaTableResolver {
             row.setMachineFee(text(colMachineFee));
             row.setTotalFee(text(colTotalFee));
             row.setRepairUnitPrice(text(colRepairUnitPrice));
+            // 设计 04 BR-002 四列单价：02 在解析时一并产出，供 04 做「任一列有值即算装置性材料」判定
+            row.setPartsPrice(text(colPartsPrice));
+            row.setUnvaluedMatPrice(text(colUnvaluedMatPrice));
+            row.setBuildPartsPrice(text(colBuildPartsPrice));
+            row.setUnvaluedMatPrice2(text(colUnvaluedMatPrice2));
             row.setRowReason(resolveRowReason(itemName, quotaCode));
             rows.add(row);
         }

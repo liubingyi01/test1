@@ -3,8 +3,6 @@ package com.bw.test.material.txn;
 import com.bw.biz.material.model.SwMaterialItem;
 import com.bw.biz.submission.model.SwProject;
 import com.bw.biz.submission.service.ISwProjectService;
-import com.bw.biz.extract.model.SwQuotaItem;
-import com.bw.biz.extract.service.ISwQuotaItemService;
 import com.bw.biz.material.model.SwMaterialPriceRef;
 import com.bw.biz.material.service.ISwMaterialItemService;
 import com.bw.core.controller.BaseController;
@@ -16,6 +14,8 @@ import com.bw.core.txn.BaseAppServiceImpl;
 import com.bw.core.user.SysUser;
 import com.bw.core.user.SysUserUtil;
 import com.bw.test.extract.support.ExtractTextUtils;
+import com.bw.test.extract.support.QuotaTableResolver;
+import com.bw.test.extract.txn.SwExtractAppService;
 import com.bw.test.material.dto.MaterialCandidateVO;
 import com.bw.test.material.dto.MaterialItemVO;
 import com.bw.test.material.dto.MaterialPriceVO;
@@ -152,9 +152,9 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
     @Autowired
     private ISwMaterialItemService swMaterialItemService;
 
-    /** 定额条目服务（只读引用 02 的产物）。 */
+    /** 02 的提取应用服务：04 经它取「含 BR-002 四列单价」的解析结果（设计 04 §7.2 进程内传递）。 */
     @Autowired
-    private ISwQuotaItemService swQuotaItemService;
+    private SwExtractAppService swExtractAppService;
 
     /** 工程服务（只读引用 01 的产物）。 */
     @Autowired
@@ -250,10 +250,12 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
         String actualMode = normalizeMode(mode);
         long begin = System.currentTimeMillis();
 
-        // ① 取 02 已解析出的原始行（同进程内复用，不重复解析文件，设计 §3.3 性能要求①）
-        List<SwQuotaItem> sourceRows = swQuotaItemService.queryPage(quotaConditionOf(projectId));
+        // ① 取 02 的解析结果（设计 04 §7.2「同一进程内传递」）：
+        //    BR-002 四列单价不在 t_sw_quota_item 表里，必须回到解析层取，不能只读库表
+        List<QuotaTableResolver.QuotaRow> sourceRows =
+                swExtractAppService.resolveMaterialSourceRows(projectId);
         if (sourceRows == null) {
-            sourceRows = new ArrayList<SwQuotaItem>();
+            sourceRows = new ArrayList<QuotaTableResolver.QuotaRow>();
         }
 
         // ② 按 BR-002 识别材料行；MATCH 模式沿用已落库明细，避免重新识别导致行号漂移
@@ -269,7 +271,15 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
             }
         } else {
             pending = new ArrayList<SwMaterialItem>();
-            for (SwQuotaItem sourceRow : sourceRows) {
+            for (QuotaTableResolver.QuotaRow sourceRow : sourceRows) {
+                if (sourceRow == null) {
+                    continue;
+                }
+                // 跳过 02 标注「汇总行 / 无定额编码」的行（rowReason 非空）：这类行不入
+                // t_sw_quota_item，原先按库表取数时 04 本就看不到，识别口径须保持一致
+                if (sourceRow.getRowReason() != null) {
+                    continue;
+                }
                 SwMaterialItem identified = identifyRow(projectId, sourceRow, user, now);
                 if (identified == null) {
                     excluded++;
@@ -490,25 +500,28 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
      * 识别一行原始数据是否为装置性材料行，并完成 BR-002 / BR-003 / BR-004 取数
      * （设计 §7.2 步骤 2）。
      *
-     * <p><b>四列来源说明</b>：见类注释「数据来源」。本期按已存在列尽力取值——
-     * 修缮单价视为配件单价口径，修缮费用视为配件口径合价；四列全无值时返回
-     * {@code null}，该行不进明细（UC-001 异常处理「该行不算装置性材料」）。</p>
+     * <p><b>四列来源说明</b>：设计 04 §7.2 明文要求「02 需在解析时把四列单价一并存入材料可用的
+     * 中间结构，{@code MaterialRowIdentifier} 直接读 02 的 {@code QuotaTableResolver} 解析结果」。
+     * 故本方法从 {@code QuotaRow} 的四个单价字段取值，执行 BR-002 判定；
+     * 四列全无值时返回 {@code null}，该行不进明细（UC-001 异常处理「该行不算装置性材料」）。</p>
      *
      * @param projectId 工程 ID
-     * @param row       02 已落库的定额原始行
+     * @param row       02 的解析结果行（含 BR-002 四列单价）
      * @param user      当前登录用户，可为 {@code null}
      * @param now       当前时间
      * @return 识别出的材料明细实体；该行无值时返回 {@code null}
      */
-    private SwMaterialItem identifyRow(String projectId, SwQuotaItem row, SysUser user, Date now) {
+    private SwMaterialItem identifyRow(String projectId, QuotaTableResolver.QuotaRow row,
+                                       SysUser user, Date now) {
         if (row == null) {
             return null;
         }
-        // 表三乙的「建筑配件单价」与表三甲的「配件单价」本期同源于修缮单价
-        BigDecimal partsPrice = row.getRepairUnitPrice();
-        BigDecimal unvaluedMatPrice = null;
-        BigDecimal buildPartsPrice = row.getRepairUnitPrice();
-        BigDecimal unvaluedMatPrice2 = null;
+        // BR-002 四列：配件单价 / 单价-未计价材料 / 建筑配件单价 / 未计价材料单价
+        // 由 02 的 XlsxQuotaTableResolver 按表头识别列位后填充（设计 04 §7.2 进程内契约）
+        BigDecimal partsPrice = ExtractTextUtils.parseAmount(row.getPartsPrice());
+        BigDecimal unvaluedMatPrice = ExtractTextUtils.parseAmount(row.getUnvaluedMatPrice());
+        BigDecimal buildPartsPrice = ExtractTextUtils.parseAmount(row.getBuildPartsPrice());
+        BigDecimal unvaluedMatPrice2 = ExtractTextUtils.parseAmount(row.getUnvaluedMatPrice2());
 
         if (!materialRowIdentifier.isMaterialRow(partsPrice, unvaluedMatPrice,
                 buildPartsPrice, unvaluedMatPrice2)) {
@@ -518,10 +531,14 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
         String sourceTable = row.getSourceTable();
         BigDecimal unitPrice = materialRowIdentifier.resolveUnitPrice(sourceTable, partsPrice,
                 unvaluedMatPrice, buildPartsPrice, unvaluedMatPrice2);
-        // 合价与单价同口径取值：修缮费用视为配件口径合价（BR-004 不补算）
+        // 合价与单价同口径取值（BR-004 不补算）：配件口径的合价沿用 02 的「合价-费用金额」
         BigDecimal totalPrice = materialRowIdentifier.resolveTotalPrice(sourceTable,
-                row.getRepairFee(), null, row.getRepairFee(), unitPrice,
+                ExtractTextUtils.parseAmount(row.getRepairFee()), null,
+                ExtractTextUtils.parseAmount(row.getRepairFee()), unitPrice,
                 partsPrice, buildPartsPrice);
+
+        // 数量取自 02 的解析结果（原值 String，解析失败置 null，行保留并标注）
+        BigDecimal quantity = ExtractTextUtils.parseQuantity(row.getQuantity());
 
         SwMaterialItem item = new SwMaterialItem();
         item.setId(newId());
@@ -531,7 +548,7 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
         item.setQuotaCode(ExtractTextUtils.truncate(row.getQuotaCode(), 100));
         item.setMaterialName(ExtractTextUtils.truncate(row.getItemName(), 500));
         item.setUnit(ExtractTextUtils.truncate(row.getUnit(), 50));
-        item.setQuantity(row.getQuantity());
+        item.setQuantity(quantity);
         item.setUnitPrice(scale(unitPrice, PRICE_SCALE));
         item.setTotalPrice(scale(totalPrice, AMOUNT_SCALE));
         item.setMatchStatus(MATCH_STATUS_UNMATCHED);
@@ -548,7 +565,7 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
         if (unitPrice != null && totalPrice == null) {
             issue = ExtractTextUtils.mergeIssue(issue, MaterialRowIdentifier.ISSUE_TOTAL_MISSING);
         }
-        if (row.getQuantity() == null) {
+        if (quantity == null) {
             issue = ExtractTextUtils.mergeIssue(issue, ISSUE_QUANTITY_MISSING);
         }
         item.setDataIssue(truncateIssue(issue));
@@ -811,20 +828,6 @@ public class SwMaterialAppService extends BaseAppServiceImpl<SwMaterialItem> {
             }
         }
         return count;
-    }
-
-    /**
-     * 构造「按工程查定额原始行」的条件（一次性取够，避免分页截断）。
-     *
-     * @param projectId 工程 ID
-     * @return 查询条件实体
-     */
-    private SwQuotaItem quotaConditionOf(String projectId) {
-        SwQuotaItem condition = new SwQuotaItem();
-        condition.setProjectId(projectId);
-        condition.setBeginNum(Integer.valueOf(0));
-        condition.setPageSize(Integer.valueOf(MAX_PAGE_SIZE * 20));
-        return condition;
     }
 
     /**

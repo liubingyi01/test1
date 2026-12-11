@@ -1,7 +1,7 @@
 package com.bw.test.material.txn;
 
-import com.bw.biz.extract.model.SwQuotaItem;
-import com.bw.biz.extract.service.ISwQuotaItemService;
+import com.bw.test.extract.support.QuotaTableResolver;
+import com.bw.test.extract.txn.SwExtractAppService;
 import com.bw.biz.material.model.SwMaterialItem;
 import com.bw.biz.material.model.SwMaterialPriceRef;
 import com.bw.biz.material.service.ISwMaterialItemService;
@@ -65,7 +65,7 @@ public class SwMaterialAppServiceTest {
 
     /** 定额条目 Service 替身。 */
     @Mock
-    private ISwQuotaItemService swQuotaItemService;
+    private SwExtractAppService swExtractAppService;
 
     /** 工程 Service 替身。 */
     @Mock
@@ -123,7 +123,7 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldFailWithoutPartialResultWhenPriceUnavailable() {
         givenProject("p1");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(materialSourceRow()));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -151,7 +151,7 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldDeleteBeforeInsertOnSuccess() {
         givenProject("p1");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(materialSourceRow()));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -180,7 +180,7 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldSkipPriceLibInIdentifyMode() {
         givenProject("p1");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(materialSourceRow()));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -203,9 +203,9 @@ public class SwMaterialAppServiceTest {
     public void shouldBlankPriceDiffWhenUnitMismatch() {
         givenProject("p1");
         // 表三乙的修缮单价作为配件单价口径，单位为「台」
-        SwQuotaItem row = materialSourceRow();
+        QuotaTableResolver.QuotaRow row = materialSourceRow();
         row.setUnit("台");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(row));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -235,9 +235,9 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldBlankPercentWhenEngineerTotalIsZero() {
         givenProject("p1");
-        SwQuotaItem row = materialSourceRow();
+        QuotaTableResolver.QuotaRow row = materialSourceRow();
         row.setUnit("台");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(row));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -263,10 +263,10 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldBlankStdTotalWhenQuantityMissing() {
         givenProject("p1");
-        SwQuotaItem row = materialSourceRow();
+        QuotaTableResolver.QuotaRow row = materialSourceRow();
         row.setQuantity(null);
         row.setUnit("台");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(row));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -294,7 +294,7 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldLeavePriceBlankWhenUnmatched() {
         givenProject("p1");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(materialSourceRow()));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -327,9 +327,9 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldCountLevel2AndFlagIssue() {
         givenProject("p1");
-        SwQuotaItem row = materialSourceRow();
+        QuotaTableResolver.QuotaRow row = materialSourceRow();
         row.setUnit("台");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(row));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(true);
         when(materialRowIdentifier.resolveUnitPrice(anyString(), any(), any(), any(), any()))
@@ -356,7 +356,7 @@ public class SwMaterialAppServiceTest {
     @Test
     public void shouldExcludeRowsWithoutPriceColumns() {
         givenProject("p1");
-        when(swQuotaItemService.queryPage(any(SwQuotaItem.class)))
+        when(swExtractAppService.resolveMaterialSourceRows(anyString()))
                 .thenReturn(Collections.singletonList(materialSourceRow()));
         when(materialRowIdentifier.isMaterialRow(any(), any(), any(), any())).thenReturn(false);
 
@@ -520,21 +520,27 @@ public class SwMaterialAppServiceTest {
     }
 
     /**
-     * 构造一行「四列有值」的定额原始行（修缮单价 / 修缮费用作为配件口径）。
+     * 构造一行「四列有值」的 02 解析结果（表三甲，配件单价 + 合价-费用金额）。
      *
-     * @return 定额原始行
+     * <p>返回 {@link QuotaTableResolver.QuotaRow} 而非 {@code SwQuotaItem}：设计 04 §7.2 要求
+     * 04 直接读 02 的解析结果取四列单价，而不是读 {@code t_sw_quota_item}（该表无四列）。</p>
+     *
+     * @return 解析结果行
      */
-    private SwQuotaItem materialSourceRow() {
-        SwQuotaItem row = new SwQuotaItem();
-        row.setId("q1");
+    private QuotaTableResolver.QuotaRow materialSourceRow() {
+        QuotaTableResolver.QuotaRow row = new QuotaTableResolver.QuotaRow();
         row.setSourceTable("TABLE_3A");
         row.setRowNo(Integer.valueOf(5));
         row.setQuotaCode("QD001");
         row.setItemName("35kV油浸式变压器");
         row.setUnit("台");
-        row.setQuantity(new BigDecimal("2"));
-        row.setRepairUnitPrice(new BigDecimal("15000"));
-        row.setRepairFee(new BigDecimal("30000"));
+        row.setQuantity("2");
+        row.setRepairFee("30000");
+        // BR-002 四列：表三甲只有配件单价有值，其余三列无值
+        row.setPartsPrice("15000");
+        row.setUnvaluedMatPrice(null);
+        row.setBuildPartsPrice(null);
+        row.setUnvaluedMatPrice2(null);
         return row;
     }
 
