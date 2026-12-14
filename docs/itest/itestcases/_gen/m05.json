@@ -1,0 +1,2329 @@
+{
+ "module": {
+  "id": "m05",
+  "name": "作业对比分析"
+ },
+ "overview": {
+  "scope": "m05 全部 20 个接口（API-m05-01…20＝业务 8＋R1-2 只读拒绝回归 12），后端包 com.bw.test.compare",
+  "notes": "本轮口径：①契约基线＝接口清单.md＋字段级参数契约表.md @5e0fb57（两 md 同基线可对账），全部字段名/文案/错误码仅取自契约表 §〇＋§m05，禁猜。②测试策略页签族未转换（docs/itest/测试文档/md/测试策略/ 不在盘）＝契约闸③页签命中0，已登缺陷 test-m05-01，本模块按「无策略页签」照常推进（禁臆造、禁改名）；render.py --check 策略对账腿呈 A 类·上游缺口 FAIL 属已记因读数，收口评论点名，禁标「五类输入齐备」。③三条人件口径（导入范围 PDF/Excel/Word/BT1·100MB·对不上不影响对得上；结算优先；定额编码精确一致其他跳过）对 m05 可观察落点＝仅「定额编码精确一致」→ API-m05-08 quotaCode 精确匹配过滤（契约口径精确匹配 t.quota_code），其余两条属 m01 导入域、m05 接口面不可观察。④/compare/detail/saveReason.do 是全表唯一 code 例外（SW_* 错误码写进 code 本身），按响应体断言、不断前端弹窗（连带前端缺陷见契约 §〇 L17）。⑤登录态失效响应形态（HTTP 401 vs code=401）本仓无源码可证＝契约 §〇鉴权失败行「需实测后再定断言」，本轮设计不含未登录守卫场景，待环境恢复先探测再补。⑥分页只认 pageOffset（1 起页码）＋pageSize（钳制≤100），无 pageNo；总数=data.count、行=data.items。",
+  "req_basis": "开发库 docs/requirements/LARI-5/05-作业对比分析.md（git blob @5e0fb579a1bece1d1638d5705c8ff75cc159e681）",
+  "main_tables": "t_sw_compare_detail、t_sw_compare_summary",
+  "baseline_commit": "5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§m05）＋docs/itest/上游材料/字段级参数契约表.md（§m05）",
+  "req_label": "开发库 docs/requirements/LARI-5/05 §4.1（UC 清单）",
+  "req_items": [
+   {
+    "uc": "m05-UC-001",
+    "name": "计算作业与定额消耗量差异",
+    "sids": [
+     "m05-s03",
+     "m05-s04",
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m05-UC-002",
+    "name": "标记超阈值差异",
+    "sids": [
+     "m05-s03",
+     "m05-s05",
+     "m05-s08",
+     "m05-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m05-UC-003",
+    "name": "汇总输出成本对比",
+    "sids": [
+     "m05-s03",
+     "m05-s10",
+     "m05-s11"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m05-UC-004",
+    "name": "维护差异原因",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m05-R1-2",
+    "name": "只读拒绝治理（12 继承写端点回归）",
+    "sids": [
+     "m05-s01",
+     "m05-s02"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m05-01",
+   "name": "新增对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/add.do",
+   "envelope": "{code,msg}（BwResult.fail 固定文案）",
+   "auth": "仅登录态（bwTicket 头），无接口级权限注解",
+   "evidence": "SwCompareDetailController#add（:89-91、:159-161）",
+   "desc": "R1-2 只读拒绝，入参不参与校验",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "恒拒绝：入参被忽略；未标 required=false→空 body＝HTTP 400",
+     "source": "契约表§m05-01（SwCompareDetailController.java:89-91）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-02",
+   "name": "保存对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/save.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#save（:101-103）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "mainModel（整个请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "恒拒绝：入参被忽略",
+     "source": "契约表§m05-02（SwCompareDetailController.java:101-103）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-03",
+   "name": "删除对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/delete.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#delete（:113-115）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "恒拒绝：入参（含 id）被忽略",
+     "source": "契约表§m05-03（SwCompareDetailController.java:113-115）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-04",
+   "name": "批量删除对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/deleteBatch.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#deleteBatch（:125-127）",
+   "desc": "R1-2 只读拒绝，连 ids 为空都不判",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "IdsReq/JSON",
+     "rule": "恒拒绝：ids 被忽略",
+     "source": "契约表§m05-04（SwCompareDetailController.java:125-127）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-05",
+   "name": "编辑初始化对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/edit.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#edit（:137-139）",
+   "desc": "R1-2 只读拒绝，不返回 dicItems",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "恒拒绝：入参被忽略",
+     "source": "契约表§m05-05（SwCompareDetailController.java:137-139）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-06",
+   "name": "更新对比明细（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/detail/update.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#update（:149-152）",
+   "desc": "R1-2 只读拒绝，差异原因维护走 saveReason.do",
+   "rows": [
+    {
+     "field": "mainModel（整个请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "恒拒绝：id/version/diffReason 均不读",
+     "source": "契约表§m05-06（SwCompareDetailController.java:149-152）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-07",
+   "name": "触发对比分析与阈值标记（按工程重算）",
+   "method": "POST",
+   "path": "/compare/run.do",
+   "envelope": "{code,msg,data:CompareRunResp{projectId,detailCount,overThresholdCount,insufficientCount,summaryRows,thresholdUsed,thresholdFallback,status,message}}",
+   "auth": "仅登录态＋@OperateLog(swCompareRun,MID)",
+   "caller": "对比明细页「重新对比」按钮（只传 projectId）",
+   "evidence": "SwCompareDetailController#run（:185-194）＋SwCompareAppService（:274-302、:344-345）",
+   "desc": "明细/汇总唯一写入口：同一事务先删后插重算；projectId/threshold 走 query 参数非 JSON body",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/必填",
+     "rule": "query string；非空＋工程存在：空→msg=工程ID不能为空；查不到→msg=工程不存在：<projectId>",
+     "source": "契约表§m05-07（SwCompareAppService.java:274-280）"
+    },
+    {
+     "field": "threshold",
+     "type": "BigDecimal/选填",
+     "rule": "query string；不传→配置键零命中恒回退默认 10 且 thresholdFallback=true；传值≥0 直接生效（允许 0）；<0 回退 10 并置 fallback",
+     "source": "契约表§m05-07（ConfigThresholdResolver.java:37-108）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-08",
+   "name": "对比明细分页查询",
+   "method": "POST",
+   "path": "/compare/detail/load.do",
+   "envelope": "{code,msg,data:PageResp{items:CompareDetailVO[24字段],count}}",
+   "auth": "仅登录态＋@OperateLog(swCompareDetailLoad)",
+   "evidence": "SwCompareDetailController#load（:225-233）＋SwCompareAppService（:364-379、:775-785）＋SwCompareDetail_SqlMap.xml",
+   "desc": "JSON body 由 BwTable 组装；排序白名单净化；空结果 items=[]＋count=0 也是成功",
+   "rows": [
+    {
+     "field": "（请求体本身）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "未标 required=false→空 body＝HTTP 400；正常由 BwTable 组装 {pageSize,pageOffset,...搜索条件}",
+     "source": "契约表§m05-08（BwTable/index.vue:289）"
+    },
+    {
+     "field": "projectId",
+     "type": "String/选填",
+     "rule": "精确匹配 t.project_id；null/空串不下推",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:88-89）"
+    },
+    {
+     "field": "jobMatchId",
+     "type": "String/选填",
+     "rule": "精确匹配 t.job_match_id",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:91-92）"
+    },
+    {
+     "field": "id",
+     "type": "String/选填",
+     "rule": "精确匹配 t.id",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:85-86）"
+    },
+    {
+     "field": "thresholdFlag",
+     "type": "String/选填",
+     "rule": "精确匹配；字典 SW_DIFF_FLAG=NORMAL/OVER_THRESHOLD/INSUFFICIENT；后端不校验枚举，传错值查不到行",
+     "source": "契约表§m05-08（02-dict.sql:165-169）"
+    },
+    {
+     "field": "hitDimension",
+     "type": "String/选填",
+     "rule": "单数键名；like concat('%',#{hitDimension},'%') 包含匹配（库内多值顿号分隔）；字典 SW_DIFF_DIMENSION",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:97-99）"
+    },
+    {
+     "field": "jobName",
+     "type": "String/选填",
+     "rule": "like 模糊匹配，无转义（%/_% 视作通配符）",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:100-101）"
+    },
+    {
+     "field": "quotaCode",
+     "type": "String/选填",
+     "rule": "精确匹配 t.quota_code",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:103-104）"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer/选填",
+     "rule": "默认 20；<1→20；>100→100",
+     "source": "契约表§m05-08（SwCompareAppService.java:775-782）"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer/选填",
+     "rule": "1-based 页码非偏移；>1 折算 (pageOffset-1)×pageSize；<1 归一为 1；无 pageNo",
+     "source": "契约表§m05-08（PageParamSupport.java:52-60）"
+    },
+    {
+     "field": "sortName",
+     "type": "String/选填",
+     "rule": "白名单＝模型字段名；不合法→msg=不支持的排序字段: <值>；默认 t.threshold_flag ASC,t.diff_total DESC,t.id ASC",
+     "source": "契约表§m05-08（SortParamSanitizer.java:96-106）"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String/选填",
+     "rule": "仅 asc/desc（忽略大小写）；其它→msg=排序方向仅支持 asc / desc: <值>",
+     "source": "契约表§m05-08（SortParamSanitizer.java:47-94）"
+    },
+    {
+     "field": "其余模型字段（deviceUnit、jobLabor…diffTotal、diffReason、version 等）",
+     "type": "见模型",
+     "rule": "不参与过滤：SELECT_PARAMETER 只消费七个键，传了不报错也不生效",
+     "source": "契约表§m05-08（SwCompareDetail_SqlMap.xml:83-107）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-09",
+   "name": "对比明细下拉初始化",
+   "method": "POST",
+   "path": "/compare/detail/index.do",
+   "envelope": "{code,msg,data.dicItems[].name/values}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#index（:248-250）＋SwCompareAppService#getDics（:238-247）",
+   "desc": "两组字典 thresholdFlag/hitDimension；required=false 可无 body；错误分支在框架 jar 内本仓未取证",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareDetail/JSON（required=false）",
+     "rule": "入参不参与字典装配，前端固定传 {}",
+     "source": "契约表§m05-09（SwCompareDetailController.java:248-250）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-10",
+   "name": "保存差异原因",
+   "method": "POST",
+   "path": "/compare/detail/saveReason.do",
+   "envelope": "{code,msg,data:CompareDetailVO（最新行含新version）}；唯一 code 例外：业务失败 code=SW_* 字符串",
+   "auth": "仅登录态＋@OperateLog(swCompareDetailSaveReason)",
+   "caller": "明细页差异原因保存",
+   "evidence": "SwCompareDetailController#saveReason（:271-347）＋SwCompareAppService（:445-486）",
+   "desc": "乐观锁 version；仅 OVER_THRESHOLD 行可写；只落 diff_reason/reason_editor_id/reason_editor/reason_edit_time/version+1/update_time",
+   "rows": [
+    {
+     "field": "request（请求体）",
+     "type": "SwCompareDetail/JSON",
+     "rule": "只消费 id/diffReason/version；null→msg=请求参数不能为空",
+     "source": "契约表§m05-10（SwCompareDetailController.java:271-274）"
+    },
+    {
+     "field": "id",
+     "type": "String/必填",
+     "rule": "空→msg=明细行ID不能为空；查不到→code=SW_DETAIL_NOT_FOUND",
+     "source": "契约表§m05-10（SwCompareAppService.java:445-456）"
+    },
+    {
+     "field": "diffReason",
+     "type": "String/选填",
+     "rule": "null 视同空串（显式清空放行）；≤500 字超长→SW_REASON_TOO_LONG；非空全空白→SW_REASON_BLANK；仅 OVER_THRESHOLD 行可写否则 SW_NOT_OVER_THRESHOLD",
+     "source": "契约表§m05-10（SwCompareAppService.java:119、:457-470）"
+    },
+    {
+     "field": "version",
+     "type": "Integer/必填",
+     "rule": "null→msg=版本号不能为空；乐观锁 where id and version，影响行 0→SW_REASON_VERSION_CONFLICT；成功 version+1",
+     "source": "契约表§m05-10（SwCompareAppService.java:448-483）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-11",
+   "name": "读取差异阈值配置",
+   "method": "POST",
+   "path": "/compare/threshold.do",
+   "envelope": "{code,msg,data:ThresholdVO{threshold,fallback,message}}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#threshold（:297-302）＋ConfigThresholdResolver（:37-108）",
+   "desc": "无入参；配置键 bwapp.sw.compare.threshold 零命中→运行期恒 threshold=10 且 fallback=true；配置非法不是错误",
+   "rows": [
+    {
+     "field": "—（无入参）",
+     "type": "无",
+     "rule": "方法签名无参数；配置缺失/空/非数值/负数→回退 10 且 fallback=true、message=阈值配置异常，已按默认 10% 标记",
+     "source": "契约表§m05-11（ConfigThresholdResolver.java:37-108）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-12",
+   "name": "超阈值明细清单",
+   "method": "POST",
+   "path": "/compare/detail/overThreshold.do",
+   "envelope": "{code,msg,data:CompareDetailVO[]}",
+   "auth": "同 API-m05-01",
+   "evidence": "SwCompareDetailController#overThreshold（:316-321）＋SwCompareAppService（:393-404）",
+   "desc": "query 参数 projectId；不分页；只判非空不校验工程存在；无超阈值行 data=[]（成功态）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/必填",
+     "rule": "query string；空→msg=工程ID不能为空；不校验存在性；筛选 project_id＋threshold_flag='OVER_THRESHOLD'，排序 diff_total DESC,id ASC",
+     "source": "契约表§m05-12（SwCompareDetail_SqlMap.xml:136-140）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-13",
+   "name": "新增成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/add.do",
+   "envelope": "{code,msg}",
+   "auth": "仅登录态（sw_costs 菜单）",
+   "evidence": "SwCompareSummaryController#add（:78-80、:147-149）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "恒拒绝：入参被忽略；空 body＝HTTP 400",
+     "source": "契约表§m05-13（SwCompareSummaryController.java:78-80）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-14",
+   "name": "保存成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/save.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#save（:90-92）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "mainModel（整个请求体）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "恒拒绝：入参被忽略",
+     "source": "契约表§m05-14（SwCompareSummaryController.java:90-92）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-15",
+   "name": "删除成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/delete.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#delete（:102-104）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "恒拒绝：入参（含 id）被忽略",
+     "source": "契约表§m05-15（SwCompareSummaryController.java:102-104）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-16",
+   "name": "批量删除成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/deleteBatch.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#deleteBatch（:114-116）",
+   "desc": "R1-2 只读拒绝，ids 为空都不判",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "IdsReq/JSON",
+     "rule": "恒拒绝：ids 被忽略",
+     "source": "契约表§m05-16（SwCompareSummaryController.java:114-116）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-17",
+   "name": "编辑初始化成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/edit.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#edit（:126-128）",
+   "desc": "R1-2 只读拒绝，不返回 dicItems",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "恒拒绝：入参被忽略",
+     "source": "契约表§m05-17（SwCompareSummaryController.java:126-128）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-18",
+   "name": "更新成本汇总（只读拒绝）",
+   "method": "POST",
+   "path": "/compare/summary/update.do",
+   "envelope": "{code,msg}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#update（:138-140）",
+   "desc": "R1-2 只读拒绝",
+   "rows": [
+    {
+     "field": "mainModel（整个请求体）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "恒拒绝：入参被忽略",
+     "source": "契约表§m05-18（SwCompareSummaryController.java:138-140）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-19",
+   "name": "成本汇总分页查询",
+   "method": "POST",
+   "path": "/compare/summary/load.do",
+   "envelope": "{code,msg,data:PageResp{items:CostSummaryVO[9字段],count}}",
+   "auth": "仅登录态＋@OperateLog(swCompareSummaryLoad)",
+   "evidence": "SwCompareSummaryController#load（:177-185）＋SwCompareSummaryAppService（:112-172）",
+   "desc": "四类汇总维度并列；默认排序 summary_type ASC,cost_diff DESC,id ASC；空结果也是成功",
+   "rows": [
+    {
+     "field": "（请求体本身）",
+     "type": "SwCompareSummary/JSON",
+     "rule": "未标 required=false→空 body＝HTTP 400；BwTable 组装、页面固定 pageSize=20",
+     "source": "契约表§m05-19（BwTable/index.vue:289）"
+    },
+    {
+     "field": "projectId",
+     "type": "String/选填",
+     "rule": "精确匹配 t.project_id；null/空串不下推",
+     "source": "契约表§m05-19（SwCompareSummary_SqlMap.xml:71-72）"
+    },
+    {
+     "field": "summaryType",
+     "type": "String/选填",
+     "rule": "精确匹配 t.summary_type；字典 SW_COST_SUMMARY_TYPE=JOB/PROJECT/DEVICE/ASSET；后端无必填校验，不传返回四类混合行",
+     "source": "契约表§m05-19（02-dict.sql:182-187）"
+    },
+    {
+     "field": "objectKey",
+     "type": "String/选填",
+     "rule": "精确匹配 t.object_key（跨类共用一列，唯一定位须同时带 summaryType）",
+     "source": "契约表§m05-19（SwCompareSummary_SqlMap.xml:77-78）"
+    },
+    {
+     "field": "id",
+     "type": "String/选填",
+     "rule": "精确匹配 t.id",
+     "source": "契约表§m05-19（SwCompareSummary_SqlMap.xml:68-69）"
+    },
+    {
+     "field": "projectName",
+     "type": "String/选填",
+     "rule": "exists 子查询 t_sw_project.project_name like 模糊匹配（本表不存工程名称、不落库）",
+     "source": "契约表§m05-19（SwCompareSummary_SqlMap.xml:80-86）"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer/选填",
+     "rule": "默认 20；<1→20；>100→100",
+     "source": "契约表§m05-19（SwCompareSummaryAppService.java:162-168）"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer/选填",
+     "rule": "1-based 页码；>1 折算行偏移；<1 归一为 1；无 pageNo",
+     "source": "契约表§m05-19（PageParamSupport.java:52-60）"
+    },
+    {
+     "field": "sortName",
+     "type": "String/选填",
+     "rule": "白名单＝模型字段名；不合法→msg=不支持的排序字段: <值>",
+     "source": "契约表§m05-19（SortParamSanitizer.java:96-106）"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String/选填",
+     "rule": "仅 asc/desc；其它→msg=排序方向仅支持 asc / desc: <值>",
+     "source": "契约表§m05-19（SortParamSanitizer.java:88-94）"
+    },
+    {
+     "field": "其余模型字段（objectName、engineerTotal、costDiff、creator 等）",
+     "type": "见模型",
+     "rule": "不参与过滤：SELECT_PARAMETER 只消费五个键",
+     "source": "契约表§m05-19（SwCompareSummary_SqlMap.xml:66-88）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m05-20",
+   "name": "成本汇总下拉初始化",
+   "method": "POST",
+   "path": "/compare/summary/index.do",
+   "envelope": "{code,msg,data.dicItems[].name/values}",
+   "auth": "同 API-m05-13",
+   "evidence": "SwCompareSummaryController#index（:205-207）＋SwCompareSummaryAppService#getDics（:90-94）",
+   "desc": "仅一组 summaryType 字典；required=false 可无 body；错误分支在框架 jar 内未取证",
+   "rows": [
+    {
+     "field": "request（整个请求体）",
+     "type": "SwCompareSummary/JSON（required=false）",
+     "rule": "入参不参与字典装配，前端固定传 {}",
+     "source": "契约表§m05-20（SwCompareSummaryController.java:205-207）"
+    }
+   ]
+  }
+ ],
+ "db": {
+  "ddl": "docs/itest/上游材料/表结构.md（§m05；DDL 原文 docs/sql/01-ddl.sql:328-365、:370-390）",
+  "tables": [
+   {
+    "table": "t_sw_compare_detail",
+    "role": "作业对比明细（无业务唯一键，按 project_id 先删后插重建）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键（load/saveReason 定位键）"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程ID（idx_project_id）"
+     },
+     {
+      "f": "job_match_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "来源匹配结果ID→t_sw_job_match.id（前置依赖 m03）"
+     },
+     {
+      "f": "job_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "标准作业条目名称"
+     },
+     {
+      "f": "device_unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "设备单位"
+     },
+     {
+      "f": "quota_code",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "对应定额编码（idx_quota_code）"
+     },
+     {
+      "f": "job_labor/job_material/job_machine/job_total",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "作业侧人工/材料/机械/合计"
+     },
+     {
+      "f": "quota_labor/quota_material/quota_machine/quota_total",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "定额侧人工/材料/机械/合计"
+     },
+     {
+      "f": "diff_labor/diff_material/diff_machine/diff_total",
+      "t": "DECIMAL(12,4)",
+      "req": "否",
+      "desc": "四维度差异%（(作业-定额)/作业，BR-003 分母是作业）"
+     },
+     {
+      "f": "threshold_flag",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_DIFF_FLAG：NORMAL/OVER_THRESHOLD/INSUFFICIENT（idx_threshold_flag）"
+     },
+     {
+      "f": "hit_dimensions",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "SW_DIFF_DIMENSION 多值、顿号「、」分隔（断言按整串）"
+     },
+     {
+      "f": "threshold_value",
+      "t": "DECIMAL(10,4)",
+      "req": "否",
+      "desc": "判定阈值快照（非实时配置）"
+     },
+     {
+      "f": "diff_reason",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "差异原因（人工填写，允许留空）"
+     },
+     {
+      "f": "reason_editor_id/reason_editor/reason_edit_time",
+      "t": "VARCHAR(40)/VARCHAR(50)/DATETIME",
+      "req": "否",
+      "desc": "差异原因最后修改人/时间（BR-011 留痕）"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(300)",
+      "req": "否",
+      "desc": "数据标注（作业值为0未计算差异/定额数据缺失等）"
+     },
+     {
+      "f": "version",
+      "t": "INT DEFAULT 0",
+      "req": "否",
+      "desc": "乐观锁版本号（只服务差异原因并发修改）"
+     },
+     {
+      "f": "creator/creator_user_id/create_time/update_time",
+      "t": "VARCHAR/DATETIME",
+      "req": "否",
+      "desc": "审计列"
+     }
+    ]
+   },
+   {
+    "table": "t_sw_compare_summary",
+    "role": "成本对比汇总·四类并列（无业务唯一键，按 project_id 先删后插）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键（load 定位键）"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程ID（idx_project_id）"
+     },
+     {
+      "f": "summary_type",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_COST_SUMMARY_TYPE：JOB/PROJECT/DEVICE/ASSET（idx_summary_type，四类并列必走此列）"
+     },
+     {
+      "f": "object_key",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "对象标识（跨类共用一列，唯一定位须带 summary_type）"
+     },
+     {
+      "f": "object_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "对象名称"
+     },
+     {
+      "f": "engineer_total/standard_total/cost_diff",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "工程侧/标准侧合计/差额＝工程-标准"
+     },
+     {
+      "f": "diff_pct",
+      "t": "DECIMAL(10,4)",
+      "req": "否",
+      "desc": "差额占比；工程侧为 0 时留 NULL 不是 0（零分母断 NULL）"
+     },
+     {
+      "f": "item_count",
+      "t": "INT",
+      "req": "否",
+      "desc": "参与汇集条目数"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(300)",
+      "req": "否",
+      "desc": "数据标注（材料匹配未完成/按工程汇总/未分类）"
+     },
+     {
+      "f": "creator/creator_user_id/create_time/update_time",
+      "t": "VARCHAR/DATETIME",
+      "req": "否",
+      "desc": "审计列"
+     }
+    ]
+   }
+  ],
+  "codes": [
+   {
+    "code": "SW_DIFF_FLAG",
+    "src": "docs/sql/02-dict.sql:165-169（表结构.md §m05 字典枚举）",
+    "use": "thresholdFlag 入参枚举 NORMAL/OVER_THRESHOLD/INSUFFICIENT 与列表回显"
+   },
+   {
+    "code": "SW_DIFF_DIMENSION",
+    "src": "docs/sql/02-dict.sql:173-178",
+    "use": "hitDimension 查询包含匹配＋下拉码值 LABOR/MATERIAL/MACHINE/TOTAL"
+   },
+   {
+    "code": "SW_COST_SUMMARY_TYPE",
+    "src": "docs/sql/02-dict.sql:182-187",
+    "use": "summaryType 过滤枚举与下拉码值 JOB/PROJECT/DEVICE/ASSET"
+   }
+  ],
+  "data": []
+ },
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m05-01",
+    "name": "新增对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-02",
+    "name": "保存对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-03",
+    "name": "删除对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-04",
+    "name": "批量删除对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-05",
+    "name": "编辑初始化对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-06",
+    "name": "更新对比明细（只读拒绝）",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-07",
+    "name": "触发对比分析与阈值标记",
+    "sids": [
+     "m05-s03",
+     "m05-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "name": "对比明细分页查询",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-09",
+    "name": "对比明细下拉初始化",
+    "sids": [
+     "m05-s06"
+    ],
+    "reason": "未覆盖异常半：方法体仅 super.index，本仓无错误分支代码、异常与 code 取值在框架 jar 内不可证（契约错误码枚举行明示），不编造 [m05]"
+   },
+   {
+    "api_id": "API-m05-10",
+    "name": "保存差异原因",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-11",
+    "name": "读取差异阈值配置",
+    "sids": [
+     "m05-s08"
+    ],
+    "reason": "未覆盖异常半：无入参且配置非法不构成错误（仍 code=0 由 data.fallback/data.message 表达 [m05]），唯一 RuntimeException 兜底不可造＝无异常等价类"
+   },
+   {
+    "api_id": "API-m05-12",
+    "name": "超阈值明细清单",
+    "sids": [
+     "m05-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-13",
+    "name": "新增成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-14",
+    "name": "保存成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-15",
+    "name": "删除成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-16",
+    "name": "批量删除成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-17",
+    "name": "编辑初始化成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-18",
+    "name": "更新成本汇总（只读拒绝）",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "name": "成本汇总分页查询",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-20",
+    "name": "成本汇总下拉初始化",
+    "sids": [
+     "m05-s11"
+    ],
+    "reason": "未覆盖异常半：方法体仅 super.index，错误分支在框架 jar 内本仓未取证（契约口径不编造 [m05]）"
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m05-01",
+    "field": "request（整个请求体）",
+    "rule": "恒拒绝/空 body=400",
+    "sids": [
+     "m05-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-13",
+    "field": "request（整个请求体）",
+    "rule": "恒拒绝/空 body=400",
+    "sids": [
+     "m05-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-07",
+    "field": "projectId",
+    "rule": "非空＋工程存在",
+    "sids": [
+     "m05-s03",
+     "m05-s04",
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-07",
+    "field": "threshold",
+    "rule": "≥0 生效（允许0）；<0 回退 10＋fallback",
+    "sids": [
+     "m05-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "（请求体本身）",
+    "rule": "空 body=400；BwTable 组装",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "projectId",
+    "rule": "精确匹配",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "jobMatchId",
+    "rule": "精确匹配",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "id",
+    "rule": "精确匹配",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "thresholdFlag",
+    "rule": "枚举精确匹配",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "hitDimension",
+    "rule": "like 包含（单数键名）",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "jobName",
+    "rule": "like 模糊无转义",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "quotaCode",
+    "rule": "精确匹配（口径③定额编码精确一致）",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "pageSize",
+    "rule": "默认20/钳制100",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "pageOffset",
+    "rule": "1起页码/归一",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "sortName",
+    "rule": "白名单",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "sortOrder",
+    "rule": "asc/desc",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-08",
+    "field": "其余模型字段（deviceUnit、jobLabor…diffTotal、diffReason、version 等）",
+    "rule": "不参与过滤",
+    "sids": [],
+    "reason": "未覆盖：契约口径＝SELECT_PARAMETER 只消费七个键，其余字段传了不过滤不报错，无业务分支可观察＝不设用例 [m05]"
+   },
+   {
+    "api_id": "API-m05-09",
+    "field": "request（整个请求体）",
+    "rule": "required=false 可无 body",
+    "sids": [
+     "m05-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-10",
+    "field": "request（请求体）",
+    "rule": "只消费三键",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-10",
+    "field": "id",
+    "rule": "必填/定位键",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-10",
+    "field": "diffReason",
+    "rule": "≤500/非全空白/仅超阈值行",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-10",
+    "field": "version",
+    "rule": "必填/乐观锁",
+    "sids": [
+     "m05-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-11",
+    "field": "—（无入参）",
+    "rule": "无入参",
+    "sids": [
+     "m05-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-12",
+    "field": "projectId",
+    "rule": "必填非空/不校验存在",
+    "sids": [
+     "m05-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "（请求体本身）",
+    "rule": "空 body=400；BwTable 组装",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "projectId",
+    "rule": "精确匹配",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "summaryType",
+    "rule": "枚举精确匹配",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "objectKey",
+    "rule": "精确匹配（须带 summaryType 才唯一）",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "id",
+    "rule": "精确匹配",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "projectName",
+    "rule": "exists 子查询 like",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "pageSize",
+    "rule": "默认20/钳制100",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "pageOffset",
+    "rule": "1起页码/归一",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "sortName",
+    "rule": "白名单",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "sortOrder",
+    "rule": "asc/desc",
+    "sids": [
+     "m05-s10"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m05-19",
+    "field": "其余模型字段（objectName、engineerTotal、costDiff、creator 等）",
+    "rule": "不参与过滤",
+    "sids": [],
+    "reason": "未覆盖：契约口径＝SELECT_PARAMETER 只消费五个键，无业务分支可观察＝不设用例 [m05]"
+   },
+   {
+    "api_id": "API-m05-20",
+    "field": "request（整个请求体）",
+    "rule": "required=false 可无 body",
+    "sids": [
+     "m05-s11"
+    ],
+    "reason": ""
+   }
+  ],
+  "strategy": [
+   {
+    "id": "口径3",
+    "sids": [
+     "m05-s05"
+    ],
+    "reason": "三条人件口径第3条「定额编码精确一致」→ API-m05-08 quotaCode 精确匹配过滤；其余两口径（导入范围100MB、结算优先）属 m01 导入域，m05 接口面不可观察"
+   },
+   {
+    "id": "口径1",
+    "sids": [],
+    "reason": "未覆盖：导入文件范围口径属 m01 送审资料导入接口面，m05 无可观察落点 [m05]"
+   },
+   {
+    "id": "口径2",
+    "sids": [],
+    "reason": "未覆盖：结算优先口径属导入/匹配优先级，m05 接口面无对应入参或响应字段 [m05]"
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m05-s01",
+   "name": "对比明细写端点只读拒绝回归（R1-2 六端点）",
+   "api_id": "API-m05-01",
+   "apis": [
+    "API-m05-01",
+    "API-m05-02",
+    "API-m05-03",
+    "API-m05-04",
+    "API-m05-05",
+    "API-m05-06"
+   ],
+   "uc": "m05-R1-2",
+   "precondition": "已登录（bwTicket 有效）；库内存在任意 project_id 与明细行 id（合法值造入 body 以证明拒绝与入参无关）；无写库前置（六端点均不落库）",
+   "restore": "无写库（恒拒绝，无副作用需还原）",
+   "dims": [
+    "端点（add/save/delete/deleteBatch/edit/update）",
+    "请求体合法性（合法 body／空 body）"
+   ],
+   "data": "合法 SwCompareDetail 形态 body（含 id/projectId/jobName/version），deleteBatch 用 IdsReq 形态 {\"ids\":[\"IT-m05-ROW-1\"]}；（请求体本身）另一极＝不发 JSON body",
+   "cover": "单接口｜六写端点合法 body 一律拒绝：code=1、msg 逐字＝对比明细仅由 /compare/run.do 重算写入；空 body＝HTTP 400 拦在绑定层",
+   "expect_note": "拒绝与入参无关（恒拒绝不判内容）；edit.do 拒绝响应不返回 dicItems（与 index.do 成功响应对照）；错误码枚举行：仅 code=\"1\"＋固定文案，无 SW_* 码 [m05]",
+   "request": "POST /compare/detail/add.do      Content-Type: application/json  bwTicket: <token>\n{\"id\":\"IT-m05-ROW-1\",\"projectId\":\"IT-m05-P1\",\"jobName\":\"IT变调检测\",\"version\":0}\n→ {\"code\":\"1\",\"msg\":\"对比明细仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除\"}\nPOST /compare/detail/add.do（不发 body）→ HTTP 400（@RequestBody 未标 required=false，契约 §m05-01）",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/detail/add.do 带合法明细 body",
+     "expect": "HTTP=200；响应包络 code=\"1\"（业务失败不借 HTTP 码 [m05]）、msg 逐字＝对比明细仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除；无 data 字段或 data 为空"
+    },
+    {
+     "no": 2,
+     "action": "同 body 依次打 save/delete/deleteBatch/edit/update 五端点",
+     "expect": "五端点响应 code/msg 与步骤1 完全一致（同一固定文案，契约 §m05-02…06）；edit.do 响应不含 dicItems 键"
+    },
+    {
+     "no": 3,
+     "action": "SELECT COUNT(*) FROM t_sw_compare_detail（前后各一次）",
+     "expect": "两次行数相等＝拒绝路径零写库副作用（表名 t_sw_compare_detail [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s01-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/add.do",
+      "body": "合法明细 JSON（id/projectId/jobName/version 均有值）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝对比明细仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除 [m05]；库里 id=IT-m05-ROW-1 的行仍是原值（写入未发生）"
+    },
+    {
+     "no": "m05-s01-c2",
+     "kind": "异常",
+     "violate": "缺必填",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/add.do",
+      "body": "（不发 JSON body，Content-Length 0）"
+     },
+     "expect": "HTTP=400（绑定层拒绝，@RequestBody 未标 required=false [m05]）；不进入方法体＝无 code/msg 固定文案"
+    },
+    {
+     "no": "m05-s01-c3",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/save.do",
+      "body": "同 c1 合法明细 JSON"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1（save 与 add 共用同一拒绝文案，契约 §m05-02）"
+    },
+    {
+     "no": "m05-s01-c4",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/delete.do",
+      "body": "{\"id\":\"<库内真实存在行ID>\"}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；库侧该行仍存在（删除被拒未执行 [m05]）"
+    },
+    {
+     "no": "m05-s01-c5",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/deleteBatch.do",
+      "body": "{\"ids\":[\"<真实行ID1>\",\"<真实行ID2>\"]}（ids 非空）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1（ids 为空都不判，直接拒绝，契约 §m05-04）；两行均未被删"
+    },
+    {
+     "no": "m05-s01-c6",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/edit.do",
+      "body": "{\"id\":\"<库内真实存在行ID>\"}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；响应体不含 dicItems 键（无初始化数据回显，只读治理口径 [m05]）"
+    },
+    {
+     "no": "m05-s01-c7",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/detail/update.do",
+      "body": "{\"id\":\"<真实行ID>\",\"diffReason\":\"绕过尝试\",\"version\":0}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；库侧该行 diff_reason/version 均无变化（update 通道被关闭，差异原因只能走 saveReason.do，契约 §m05-06）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s02",
+   "name": "成本汇总写端点只读拒绝回归（R1-2 六端点）",
+   "api_id": "API-m05-13",
+   "apis": [
+    "API-m05-13",
+    "API-m05-14",
+    "API-m05-15",
+    "API-m05-16",
+    "API-m05-17",
+    "API-m05-18"
+   ],
+   "uc": "m05-R1-2",
+   "precondition": "已登录（bwTicket 有效）；t_sw_compare_summary 存在任意真实行（sw_costs 菜单账号）；无写库前置（六端点均不落库）",
+   "restore": "无写库（恒拒绝，无副作用需还原）",
+   "dims": [
+    "端点（add/save/delete/deleteBatch/edit/update）",
+    "请求体合法性（合法 body／空 body）"
+   ],
+   "data": "合法 SwCompareSummary 形态 body（summaryType=JOB、objectKey=IT-JOB-1、engineerTotal=100）；deleteBatch 用 {\"ids\":[\"IT-m05-SUM-1\",\"IT-m05-SUM-2\"]}；（请求体本身）另一极＝不发 JSON body",
+   "cover": "单接口｜汇总六写端点合法 body 一律拒绝 code=1、msg 逐字＝成本汇总仅由 run.do 重算写入；空 body＝HTTP 400",
+   "expect_note": "拒绝文案与明细版不同（成本汇总版）；edit.do 无 dicItems；update 不写 cost_diff 等任何列；错误码仅 code=\"1\"＋固定文案 [m05]",
+   "request": "POST /compare/summary/add.do  Content-Type: application/json  bwTicket: <token>\n{\"projectId\":\"IT-m05-P1\",\"summaryType\":\"JOB\",\"objectKey\":\"IT-JOB-1\",\"engineerTotal\":100,\"standardTotal\":90}\n→ {\"code\":\"1\",\"msg\":\"成本汇总仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除\"}\nPOST /compare/summary/add.do（不发 body）→ HTTP 400（契约 §m05-13）",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/summary/add.do 带合法汇总 body",
+     "expect": "HTTP=200；code=\"1\"、msg 逐字＝成本汇总仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除（与明细版文案不同源，契约 §m05-13）"
+    },
+    {
+     "no": 2,
+     "action": "同 body 依次打 save/delete/deleteBatch/edit/update 五端点（delete/deleteBatch 用库内真实汇总行 id）",
+     "expect": "五端点 code/msg 与步骤1 一致；edit.do 响应不含 dicItems 键（契约 §m05-17）"
+    },
+    {
+     "no": 3,
+     "action": "SELECT COUNT(*) FROM t_sw_compare_summary（前后各一次）＋复查被 delete 的 id 行",
+     "expect": "行数相等且目标行仍在＝零写库副作用（表名 t_sw_compare_summary [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s02-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/add.do",
+      "body": "合法汇总 JSON（summaryType=JOB/objectKey/engineerTotal 有值）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝成本汇总仅由 /compare/run.do 重算写入，不支持单行新增/修改/删除 [m05]；库内无 summary_type=JOB 且 object_key=IT-JOB-1 的新行"
+    },
+    {
+     "no": "m05-s02-c2",
+     "kind": "异常",
+     "violate": "缺必填",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/add.do",
+      "body": "（不发 JSON body，Content-Length 0）"
+     },
+     "expect": "HTTP=400（绑定层拒绝，@RequestBody 未标 required=false [m05]）；无 code/msg 包络"
+    },
+    {
+     "no": "m05-s02-c3",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/save.do",
+      "body": "同 c1 合法汇总 JSON"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1（save 共用拒绝文案，契约 §m05-14）"
+    },
+    {
+     "no": "m05-s02-c4",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/delete.do",
+      "body": "{\"id\":\"<库内真实汇总行ID>\"}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；该行未被删（COUNT 不变，删除被拒 [m05]）"
+    },
+    {
+     "no": "m05-s02-c5",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/deleteBatch.do",
+      "body": "{\"ids\":[\"<真实汇总行ID1>\",\"<真实汇总行ID2>\"]}（ids 非空）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1（ids 为空都不判直接拒绝，契约 §m05-16）；两行均在"
+    },
+    {
+     "no": "m05-s02-c6",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/edit.do",
+      "body": "{\"id\":\"<库内真实汇总行ID>\"}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；响应不含 dicItems 键（无初始化回显，只读治理口径 [m05]）"
+    },
+    {
+     "no": "m05-s02-c7",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "端点": "/compare/summary/update.do",
+      "body": "{\"id\":\"<真实汇总行ID>\",\"costDiff\":999.99,\"engineerTotal\":1}"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字同 c1；库侧该行 cost_diff/engineer_total 保持原值（update 通道关闭，汇总仅由 run.do 重算，契约 §m05-18）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s03",
+   "name": "触发对比重算 SUCCESS 与阈值参数生效",
+   "api_id": "API-m05-07",
+   "apis": [
+    "API-m05-07"
+   ],
+   "uc": "m05-UC-001",
+   "precondition": "IT- 前缀工程 P-run 存在（t_sw_project），其 t_sw_job_match 已匹配作业≥1 条、配额侧数据齐，且至少一行四维度差异百分比绝对值>10（默认阈值下必出 OVER_THRESHOLD）；写库场景＝明细/汇总两表按 project_id 先删后插",
+   "restore": "用例尾对 P-run 再跑一次 /compare/run.do?projectId=P-run 重算覆盖＋DELETE FROM t_sw_compare_detail/t_sw_compare_summary WHERE project_id=P-run（IT- 前缀工程级隔离，先删后插可整体重建 [m05]）",
+   "dims": [
+    "projectId 合法性（已匹配工程／不存在工程／空串）",
+    "threshold（不传／=0／=-1）"
+   ],
+   "data": "query 参数 projectId=P-run、threshold 三态；无 JSON body；前置造数依赖 m03 匹配结果（job_match_id 非空）",
+   "cover": "单接口｜重算 SUCCESS、detailCount＝SQL 行数基准、thresholdUsed/回退标志随 threshold 三态",
+   "expect_note": "业务失败仍 HTTP 200＋code=\"1\"（全局约定不借 HTTP 码，契约 §〇）；msg 逐字断言；数量断言的独立基准＝同条件 SQL COUNT，不用响应自证 [m05]",
+   "request": "POST /compare/run.do?projectId=<P-run>  bwTicket: <token>\n→ {\"code\":\"0\",\"msg\":...,\"data\":{\"projectId\":\"<P-run>\",\"detailCount\":N,\"overThresholdCount\":M,\"insufficientCount\":K,\"summaryRows\":S,\"thresholdUsed\":10,\"thresholdFallback\":true,\"status\":\"SUCCESS\",\"message\":null}}\nPOST /compare/run.do?projectId=  → {\"code\":\"1\",\"msg\":\"工程ID不能为空\"}\nPOST /compare/run.do?projectId=IT-m05-NOT-EXIST → {\"code\":\"1\",\"msg\":\"工程不存在：IT-m05-NOT-EXIST\"}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "记录重算前两表该工程行数，POST /compare/run.do?projectId=P-run（不传 threshold）",
+     "expect": "HTTP=200、code=\"0\"、data.status=\"SUCCESS\"、data.thresholdUsed=10、data.thresholdFallback=true（配置键 bwapp.sw.compare.threshold 本仓零命中→回退默认 10，契约 §m05-07）"
+    },
+    {
+     "no": 2,
+     "action": "SELECT COUNT(*) FROM t_sw_compare_detail WHERE project_id='P-run'；同法查 t_sw_compare_summary 与 threshold_flag='OVER_THRESHOLD' 行数",
+     "expect": "明细行数=data.detailCount、汇总行数=data.summaryRows、OVER_THRESHOLD 行数=data.overThresholdCount（响应计数与库侧 SQL 独立基准逐一相等 [m05]）"
+    },
+    {
+     "no": 3,
+     "action": "复查重算幂等：再跑一次同请求后比对 id 集合",
+     "expect": "先删后插重建＝行数不变但行 id 全换（无业务唯一键，按 project_id 整删整插，表结构 §m05 [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s03-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run 已匹配工程ID>",
+      "threshold": "（不传）"
+     },
+     "expect": "code=\"0\"、data.status=\"SUCCESS\"、data.thresholdUsed=10、data.thresholdFallback=true；库侧 t_sw_compare_detail 该工程行数=data.detailCount 且存在 threshold_flag='OVER_THRESHOLD' 行≥1（BR-005 绝对值>10% 判超阈值）"
+    },
+    {
+     "no": "m05-s03-c2",
+     "kind": "异常",
+     "violate": "不存在",
+     "strategy": "",
+     "params": {
+      "projectId": "IT-m05-NOT-EXIST（t_sw_project 无此行）",
+      "threshold": "（不传）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝工程不存在：IT-m05-NOT-EXIST（前缀＋回显原值，契约 §m05-07）；两表无该 project_id 写入"
+    },
+    {
+     "no": "m05-s03-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "strategy": "",
+     "params": {
+      "projectId": "（query 传空串 projectId=）",
+      "threshold": "（不传）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝工程ID不能为空（空串判空不含 trim 差异，契约 §m05-07）"
+    },
+    {
+     "no": "m05-s03-c4",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<同 c1>",
+      "threshold": "-1（负数）"
+     },
+     "expect": "code=\"0\"、data.thresholdUsed=10、data.thresholdFallback=true（负值非法→回退默认 10 并置 fallback，契约 §m05-07 边界口径）"
+    },
+    {
+     "no": "m05-s03-c5",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<同 c1>",
+      "threshold": "0（合法下限，允许 0）"
+     },
+     "expect": "code=\"0\"、data.thresholdUsed=0（显式 0 直接生效非回退，thresholdFallback 非 true，契约 §m05-07）；重算后 threshold_value 快照列全=0（行内存的是判定时刻快照，表结构 §m05）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s04",
+   "name": "无匹配作业时重算返回 EMPTY 空态",
+   "api_id": "API-m05-07",
+   "apis": [
+    "API-m05-07"
+   ],
+   "uc": "m05-UC-001",
+   "precondition": "IT- 前缀工程 P-empty 存在（t_sw_project 有行）且 t_sw_job_match 该项目 0 行（无任何已匹配作业）；t_sw_compare_detail/summary 该项目初始 0 行",
+   "restore": "IT- 前缀工程级隔离；用例尾 DELETE FROM t_sw_compare_detail/t_sw_compare_summary WHERE project_id=P-empty 兜底（正常路径本就不写入）",
+   "dims": [
+    "projectId（无匹配作业工程）",
+    "重复触发（同参二次调用）"
+   ],
+   "data": "query 参数 projectId=P-empty；无 threshold；对照基线＝两表该项目 SQL 行数 0",
+   "cover": "单接口｜无已匹配作业工程重算→status=EMPTY、message 逐字＝本工程无已匹配作业，无法生成对比、detailCount=0，重复触发不累积行数",
+   "expect_note": "EMPTY 是成功态（code=\"0\"）不是业务失败；message 文案逐字断言（契约 §m05-07 status=EMPTY 分支）[m05]",
+   "request": "POST /compare/run.do?projectId=<P-empty>  bwTicket: <token>\n→ {\"code\":\"0\",\"data\":{\"projectId\":\"<P-empty>\",\"detailCount\":0,\"overThresholdCount\":0,\"insufficientCount\":0,\"summaryRows\":0,\"thresholdUsed\":10,\"thresholdFallback\":true,\"status\":\"EMPTY\",\"message\":\"本工程无已匹配作业，无法生成对比\"}}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/run.do?projectId=P-empty",
+     "expect": "HTTP=200、code=\"0\"、data.status=\"EMPTY\"、data.message 逐字＝本工程无已匹配作业，无法生成对比、data.detailCount=0（空态走成功腿，契约 §m05-07）"
+    },
+    {
+     "no": 2,
+     "action": "SELECT COUNT(*) FROM t_sw_compare_detail WHERE project_id='P-empty'（同法查 summary）",
+     "expect": "两表该项目行数均=0（EMPTY 分支不写入任何行，独立 SQL 基准 [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s04-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-empty 无匹配作业工程ID>",
+      "threshold": "（不传）"
+     },
+     "expect": "code=\"0\"、data.status=\"EMPTY\"、data.message 逐字＝本工程无已匹配作业，无法生成对比、data.detailCount=0 且 data.summaryRows=0；库侧两表该项目 COUNT=0"
+    },
+    {
+     "no": "m05-s04-c2",
+     "kind": "异常",
+     "violate": "重复",
+     "strategy": "",
+     "params": {
+      "projectId": "<同 c1>",
+      "threshold": "（不传）",
+      "触发次数": "同参连发 2 次"
+     },
+     "expect": "两次响应一致（code=\"0\"、status=\"EMPTY\"）；第二次后 t_sw_compare_detail 该项目行数仍=0（重复触发不累积不报错，先删后插无残留，契约 §m05-07）[m05]"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s05",
+   "name": "对比明细分页查询：过滤、分页钳制与排序白名单",
+   "api_id": "API-m05-08",
+   "apis": [
+    "API-m05-08"
+   ],
+   "uc": "m05-UC-001",
+   "precondition": "P-run 已经 /compare/run.do 重算且明细行数≥21（保证第2页可断言）：thresholdFlag 至少覆盖 NORMAL 与 OVER_THRESHOLD 两类、jobName 含子串「变调」的行≥1、quotaCode 有精确已知值 QC-IT-001 的行≥1、存在 hitDimensions 含「人工」的多值行（顿号分隔）、存在已知 jobMatchId 与已知明细行 id",
+   "restore": "只读接口无写库（查询不产生副作用）",
+   "dims": [
+    "过滤键（projectId/jobMatchId/id/thresholdFlag/hitDimension/jobName/quotaCode）",
+    "分页（pageOffset 页码语义/pageSize 钳制）",
+    "排序（sortName 白名单/sortOrder 方向）"
+   ],
+   "data": "JSON body 由 BwTable 组装 {pageSize,pageOffset,...搜索条件}；（请求体本身）取真实 JSON；对照基线＝同条件 SQL COUNT/WHERE",
+   "cover": "单接口｜七个过滤键语义（精确/like/包含）＋pageOffset 页码折算＋pageSize 钳制 20/100＋排序白名单拒绝文案，计数断言全部对 SQL 独立基准",
+   "expect_note": "空结果 items=[]＋count=0 也是 code=\"0\" 成功；后端不校验 thresholdFlag 枚举（传错值＝查不到行非报错）；like 无转义（%/_% 视作通配符）[m05]",
+   "request": "POST /compare/detail/load.do  bwTicket: <token>\n{\"projectId\":\"<P-run>\",\"pageSize\":20,\"pageOffset\":1}\n→ {\"code\":\"0\",\"data\":{\"items\":[CompareDetailVO×24字段],\"count\":N}}\nPOST /compare/detail/load.do {\"sortName\":\"password\"} → {\"code\":\"1\",\"msg\":\"不支持的排序字段: password\"}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/detail/load.do {\"projectId\":P-run,\"pageSize\":100,\"pageOffset\":1}，同时 SELECT 同条件全量",
+     "expect": "count=SQL COUNT(*) WHERE project_id=P-run；items 按默认序 threshold_flag ASC→diff_total DESC→id ASC 相邻两行可比（排序三元组逐项核对，契约 §m05-08 默认序）"
+    },
+    {
+     "no": 2,
+     "action": "对每个过滤键响应行逐行核对匹配语义",
+     "expect": "thresholdFlag/jobMatchId/id/projectId/quotaCode 全等命中；hitDimension/jobName 为包含命中（like concat，契约 §m05-08 SqlMap）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s05-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 20,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、data.count=同条件 SQL COUNT（独立基准 [m05]）、data.items 长度=min(20,count)、每行 projectId=P-run 且含 diffTotal/thresholdFlag 等 VO 字段名（snake→camel 映射，契约 §〇）"
+    },
+    {
+     "no": "m05-s05-c2",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 10,
+      "pageOffset": 2
+     },
+     "expect": "items 长度=10、与 pageOffset=1 首页 items 的 id 交集为空（pageOffset 是 1 起页码、按 (pageOffset-1)×pageSize 折算偏移，非偏移量本身，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c3",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 500,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、items 长度≤100 且=count 与 100 的较小者（pageSize>100 钳制为 100 不报错，契约 §m05-08 钳制口径）[m05]"
+    },
+    {
+     "no": "m05-s05-c4",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 10,
+      "pageOffset": 0
+     },
+     "expect": "code=\"0\"、items 与 pageOffset=1 首页完全一致（<1 归一为第 1 页，PageParamSupport 口径，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c5",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 0,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、items 长度=20（前置已保证 count≥21；pageSize<1→按 20 归一，契约 §m05-08）且 data.count 与 c1 相同"
+    },
+    {
+     "no": "m05-s05-c6",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "thresholdFlag": "OVER_THRESHOLD"
+     },
+     "expect": "code=\"0\"、每行 thresholdFlag=\"OVER_THRESHOLD\"（精确匹配 SW_DIFF_FLAG 码值）、count=SQL COUNT WHERE threshold_flag='OVER_THRESHOLD'（表结构 §m05 字典列）"
+    },
+    {
+     "no": "m05-s05-c7",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "hitDimension": "人工"
+     },
+     "expect": "code=\"0\"、每行 hitDimensions 均含子串「人工」（单数键名 hitDimension→like 包含命中，库内多值顿号分隔按整串断，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c8",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "jobName": "变调"
+     },
+     "expect": "code=\"0\"、每行 jobName 含「变调」且 count≥1（like '%变调%' 模糊命中，无转义口径，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c9",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "quotaCode": "QC-IT-001（精确整值，非子串）"
+     },
+     "expect": "code=\"0\"、每行 quotaCode 全等 QC-IT-001（精确匹配＝口径③「定额编码精确一致」在 m05 接口面的落点 [m05]；传其前缀 QC-IT 时查不到行）"
+    },
+    {
+     "no": "m05-s05-c10",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "jobMatchId": "<前置已知匹配结果ID>"
+     },
+     "expect": "code=\"0\"、每行 jobMatchId 全等该值、count=SQL COUNT WHERE job_match_id=该值（精确匹配，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c11",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "id": "<前置已知明细行ID>",
+      "pageSize": 20,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、items 长度=1、items[0].id=传入 id（id 精确匹配可与其它条件叠加，契约 §m05-08）"
+    },
+    {
+     "no": "m05-s05-c12",
+     "kind": "异常",
+     "violate": "格式",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "sortName": "password（非模型字段名）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝不支持的排序字段: password（白名单拒绝并回显原值，契约 §m05-08 SortParamSanitizer）"
+    },
+    {
+     "no": "m05-s05-c13",
+     "kind": "异常",
+     "violate": "格式",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "sortName": "diffTotal",
+      "sortOrder": "down"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝排序方向仅支持 asc / desc: down（asc/desc 忽略大小写，其余全拒，契约 §m05-08）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s06",
+   "name": "对比明细下拉初始化（两组字典装配）",
+   "api_id": "API-m05-09",
+   "apis": [
+    "API-m05-09"
+   ],
+   "uc": "m05-UC-002",
+   "precondition": "已登录（bwTicket 有效）；无库前置（字典装配不读入参、纯只读）；字典码表 SW_DIFF_FLAG/SW_DIFF_DIMENSION 已按 02-dict.sql 初始化",
+   "restore": "只读接口无写库",
+   "dims": [
+    "请求体形态（{} 空对象／无 body）"
+   ],
+   "data": "前端固定传 {}；required=false 允许无 body；无其它入参维度",
+   "cover": "单接口｜index.do 两组 dicItems：thresholdFlag 3 码值、hitDimension 4 码值，与码表双向相等",
+   "expect_note": "字典码值清单正本＝docs/sql/02-dict.sql（NORMAL/OVER_THRESHOLD/INSUFFICIENT；LABOR/MATERIAL/MACHINE/TOTAL）；无错误分支可造＝异常半豁免注因见参数维度对账表 [m05]",
+   "request": "POST /compare/detail/index.do  Content-Type: application/json  bwTicket: <token>\n{}\n→ {\"code\":\"0\",\"data\":{\"dicItems\":[{\"name\":\"thresholdFlag\",\"values\":[NORMAL,OVER_THRESHOLD,INSUFFICIENT]},{\"name\":\"hitDimension\",\"values\":[LABOR,MATERIAL,MACHINE,TOTAL]}]}}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/detail/index.do 带 {}",
+     "expect": "code=\"0\"；data.dicItems 恰含 name=thresholdFlag 与 name=hitDimension 两组（组名逐字，契约 §m05-09）"
+    },
+    {
+     "no": 2,
+     "action": "两组 values 与 docs/sql/02-dict.sql 码值清单逐一比对",
+     "expect": "thresholdFlag 组码值集合＝{NORMAL,OVER_THRESHOLD,INSUFFICIENT}、hitDimension 组＝{LABOR,MATERIAL,MACHINE,TOTAL}（数量与取值双向相等，字典表独立基准 [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s06-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "（请求体本身）": "{}（空 JSON 对象，前端 BwSearcher 固定传法）"
+     },
+     "expect": "code=\"0\"、dicItems 两组齐：thresholdFlag 值集={NORMAL,OVER_THRESHOLD,INSUFFICIENT}（3 码值）、hitDimension 值集={LABOR,MATERIAL,MACHINE,TOTAL}（4 码值），与 02-dict.sql 字典行逐一相等"
+    },
+    {
+     "no": "m05-s06-c2",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "（请求体本身）": "（不发 JSON body）"
+     },
+     "expect": "HTTP=200、code=\"0\"、两组 dicItems 与 c1 完全一致（@RequestBody(required=false) 容忍无 body，入参不参与字典装配，契约 §m05-09）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s07",
+   "name": "差异原因保存：乐观锁、长度/空白/门控校验与留痕",
+   "api_id": "API-m05-10",
+   "apis": [
+    "API-m05-10"
+   ],
+   "uc": "m05-UC-004",
+   "precondition": "P-run 重算后从 /compare/detail/load.do 取 OVER_THRESHOLD 行 D1（记录其 id 与 version=V1）与 NORMAL 行 D2（id、version 已知）；D1 初始 diff_reason 为空；写留痕场景（UPDATE diff_reason/reason_editor*/reason_edit_time/version）",
+   "restore": "用例尾对 P-run 重跑 /compare/run.do（先删后插重建整批）清除差异原因写入与 version 变化，再 DELETE 该 IT- 前缀工程两表行（明细表无业务唯一键、可整批重建 [m05]）",
+   "dims": [
+    "id（存在/不存在/空）",
+    "diffReason（正常/null 清空/501 字超长/全空白）",
+    "version（正确/null/过期重放）",
+    "行门控（OVER_THRESHOLD/NORMAL）"
+   ],
+   "data": "请求体只消费 {id,diffReason,version} 三键；501 字文本用「长」×501 生成；D2 为 threshold_flag=NORMAL 的行",
+   "cover": "单接口｜saveReason 九用例：成功 version+1 留痕、null 清空、超长/空白/不存在/重放冲突/缺必填×2/非超阈值行门控，SW_* 码进 code 本身",
+   "expect_note": "本接口是全表唯一 code 例外：业务失败 code=SW_*（不是 code=\"1\"），msg 逐字断言，不断前端弹窗（契约 §〇 例外行）[m05]；成功响应 data 为最新行 VO（含新 version）",
+   "request": "POST /compare/detail/saveReason.do  bwTicket: <token>\n{\"id\":\"<D1>\",\"diffReason\":\"主材价差\",\"version\":V1}\n→ {\"code\":\"0\",\"data\":{\"id\":\"<D1>\",\"diffReason\":\"主材价差\",\"version\":V1+1,...}}\n失败形态（code 例外）：{\"code\":\"SW_REASON_TOO_LONG\",\"msg\":\"差异原因不能超过 500 字\"}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "对 D1 以 version=V1 提交 diffReason=主材价差",
+     "expect": "code=\"0\"、data.version=V1+1、data.diffReason=主材价差；库侧 SELECT diff_reason,reason_editor_id,reason_editor,reason_edit_time,version FROM t_sw_compare_detail WHERE id=D1 → 原因相等、留痕三列非空、version=V1+1（BR-011 记录最后修改人与时间）"
+    },
+    {
+     "no": 2,
+     "action": "各失败用例执行后复查 D1 行",
+     "expect": "失败请求零写入：diff_reason/version/reason_edit_time 保持上一次成功后的值（乐观锁 where id and version 影响行 0＝不更新，契约 §m05-10）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s07-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "id": "<D1 超阈值行ID>",
+      "diffReason": "主材价差",
+      "version": "V1（当前值）"
+     },
+     "expect": "code=\"0\"、data.version=V1+1、data.diffReason=主材价差；库侧 diff_reason=主材价差、reason_editor 非空、reason_edit_time 非空（BR-011 留痕三列）"
+    },
+    {
+     "no": "m05-s07-c2",
+     "kind": "异常",
+     "violate": "超长",
+     "strategy": "",
+     "params": {
+      "id": "<D1>",
+      "diffReason": "「长」×501 字（501>上限500）",
+      "version": "<当前值>"
+     },
+     "expect": "HTTP=200、code=\"SW_REASON_TOO_LONG\"（code 例外口径 [m05]）、msg 逐字＝差异原因不能超过 500 字；500 字边界内文本可正常保存（c1 同源对照）"
+    },
+    {
+     "no": "m05-s07-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "strategy": "",
+     "params": {
+      "id": "<D1>",
+      "diffReason": "\"    \"（4 个空格，非空串非 null）",
+      "version": "<当前值>"
+     },
+     "expect": "code=\"SW_REASON_BLANK\"、msg 逐字＝差异原因不能只包含空白字符（trim 后判空，契约 §m05-10）"
+    },
+    {
+     "no": "m05-s07-c4",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "id": "<D1>",
+      "diffReason": "null（显式清空）",
+      "version": "<当前值>"
+     },
+     "expect": "code=\"0\"（null 视同空串、清空原因合法放行，契约 §m05-10 null 分支）、data.diffReason 为空、库侧 diff_reason 置空且 version 再 +1"
+    },
+    {
+     "no": "m05-s07-c5",
+     "kind": "异常",
+     "violate": "不存在",
+     "strategy": "",
+     "params": {
+      "id": "IT-m05-NO-ROW-ID（库内无此行）",
+      "diffReason": "任意",
+      "version": 1
+     },
+     "expect": "code=\"SW_DETAIL_NOT_FOUND\"、msg 逐字＝该明细行已不存在，请刷新后重试（先查行再门控的顺序，契约 §m05-10）"
+    },
+    {
+     "no": "m05-s07-c6",
+     "kind": "异常",
+     "violate": "重复",
+     "strategy": "",
+     "params": {
+      "id": "<D1>",
+      "diffReason": "重放旧版本号",
+      "version": "V1（已被 c1 消费过期的旧值）"
+     },
+     "expect": "code=\"SW_REASON_VERSION_CONFLICT\"、msg 逐字＝该行差异原因已被他人更新，当前显示最新内容（乐观锁 where version 不中＝影响行 0，响应回最新行，契约 §m05-10）"
+    },
+    {
+     "no": "m05-s07-c7",
+     "kind": "异常",
+     "violate": "缺必填",
+     "strategy": "",
+     "params": {
+      "id": "<D1>",
+      "diffReason": "x",
+      "version": "null（不传）"
+     },
+     "expect": "HTTP=200、code=\"1\"（控制器层基础校验走通用码，非 SW_*，契约 §m05-10 :271-347 分支表）、msg 逐字＝版本号不能为空"
+    },
+    {
+     "no": "m05-s07-c8",
+     "kind": "异常",
+     "violate": "缺必填",
+     "strategy": "",
+     "params": {
+      "id": "\"\"（空串/纯空白，trim 后为空）",
+      "diffReason": "x",
+      "version": 1
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝明细行ID不能为空（空串与纯空白同判，契约 §m05-10）"
+    },
+    {
+     "no": "m05-s07-c9",
+     "kind": "异常",
+     "violate": "越权",
+     "strategy": "",
+     "params": {
+      "id": "<D2 NORMAL 行ID>",
+      "diffReason": "越界填写",
+      "version": "<D2 当前值>"
+     },
+     "expect": "code=\"SW_NOT_OVER_THRESHOLD\"、msg 逐字＝仅超阈值行可填写差异原因（业务态门控非权限注解；D2 行 diff_reason 保持空，BR-012 仅超阈值可填）[m05]"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s08",
+   "name": "读取差异阈值配置（配置零命中回退默认）",
+   "api_id": "API-m05-11",
+   "apis": [
+    "API-m05-11"
+   ],
+   "uc": "m05-UC-002",
+   "precondition": "已登录；服务运行期配置键 bwapp.sw.compare.threshold 在本仓配置文件零命中（契约基线实测＝无该键定义，运行期走代码默认）；无库前置、纯只读",
+   "restore": "只读接口无写库",
+   "dims": [
+    "请求体形态（无入参唯一维）"
+   ],
+   "data": "方法签名无参数：无 query、无 body（发与不发均被忽略）",
+   "cover": "单接口｜threshold.do 无入参→threshold=10、fallback=true、message 逐字＝阈值配置异常，已按默认 10% 标记",
+   "expect_note": "配置缺失/非法不构成错误：仍 code=\"0\"，回退事实由 data.fallback/data.message 表达 [m05]；本接口无异常等价类（豁免注因见参数维度对账表）",
+   "request": "POST /compare/threshold.do  bwTicket: <token>（无入参）\n→ {\"code\":\"0\",\"data\":{\"threshold\":10,\"fallback\":true,\"message\":\"阈值配置异常，已按默认 10% 标记\"}}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/threshold.do（不带任何参数）",
+     "expect": "code=\"0\"、data.threshold=10、data.fallback=true、data.message 逐字＝阈值配置异常，已按默认 10% 标记（三值同时成立，契约 §m05-11 ConfigThresholdResolver 回退分支）"
+    },
+    {
+     "no": 2,
+     "action": "与 run.do 不传 threshold 的 data.thresholdUsed 交叉核对",
+     "expect": "两处生效值同为 10 且 fallback 同为 true（同一 Resolver 单源，接口间不矛盾，契约 §m05-07/§m05-11 同源口径）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s08-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "—（无入参）": "无 query 无 body；方法签名零参数"
+     },
+     "expect": "code=\"0\"、data.threshold=10、data.fallback=true、data.message 逐字＝阈值配置异常，已按默认 10% 标记（默认值 10 与回退标志取自契约行，非猜测 [m05]）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s09",
+   "name": "超阈值明细清单：门控过滤、排序与空态",
+   "api_id": "API-m05-12",
+   "apis": [
+    "API-m05-12"
+   ],
+   "uc": "m05-UC-002",
+   "precondition": "P-run 重算后 threshold_flag='OVER_THRESHOLD' 行≥2（可断排序）；另备 IT- 前缀工程 P-none：存在明细行但全为 NORMAL/INSUFFICIENT（无 OVER_THRESHOLD 行）",
+   "restore": "只读接口无写库（数据由 s03 重算场景提供）",
+   "dims": [
+    "projectId（有超阈值行工程／无超阈值行工程／不存在工程／空串）"
+   ],
+   "data": "query 参数 projectId；不分页返回全量数组；对照基线＝同条件 SQL（threshold_flag='OVER_THRESHOLD' 行数与排序序列）",
+   "cover": "单接口｜只回 OVER_THRESHOLD 行按 diffTotal DESC,id ASC 排序；无行与不存在工程均回 data=[]，仅空串报错",
+   "expect_note": "不校验工程存在性＝不存在回空数组非报错（与 run.do 的存在性校验不同口径 [m05]）；判空只判非空串",
+   "request": "POST /compare/detail/overThreshold.do?projectId=<P-run>  bwTicket: <token>\n→ {\"code\":\"0\",\"data\":[CompareDetailVO,...]}\nPOST /compare/detail/overThreshold.do?projectId= → {\"code\":\"1\",\"msg\":\"工程ID不能为空\"}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/detail/overThreshold.do?projectId=P-run，同条件 SELECT id,diff_total FROM t_sw_compare_detail WHERE project_id=P-run AND threshold_flag='OVER_THRESHOLD' ORDER BY diff_total DESC,id ASC",
+     "expect": "响应 data 数组长度=SQL 行数、id 序列与 SQL 序逐位相等（排序 diff_total DESC,id ASC 独立基准 [m05]）"
+    },
+    {
+     "no": 2,
+     "action": "遍历响应行核对门控",
+     "expect": "每行 thresholdFlag=\"OVER_THRESHOLD\"（过滤条件 project_id＋threshold_flag，契约 §m05-12 SqlMap）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s09-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run 有超阈值行工程ID>"
+     },
+     "expect": "code=\"0\"、data 为数组非 null、长度=SQL 超阈值行数（基准 [m05]）、每行 thresholdFlag=OVER_THRESHOLD 且相邻两行 diffTotal 非升序（同值时按 id 升序）"
+    },
+    {
+     "no": "m05-s09-c2",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-none 无超阈值行工程ID>"
+     },
+     "expect": "code=\"0\"、data=[]（空数组＝成功态非报错，无超阈值行不触发任何校验，契约 §m05-12）"
+    },
+    {
+     "no": "m05-s09-c3",
+     "kind": "异常",
+     "violate": "不存在",
+     "strategy": "",
+     "params": {
+      "projectId": "IT-m05-NOT-EXIST（t_sw_project 无此行）"
+     },
+     "expect": "code=\"0\"、data=[]（只判非空不校验工程存在性＝与 run.do 报错口径不同源，按空清单回，契约 §m05-12）[m05]"
+    },
+    {
+     "no": "m05-s09-c4",
+     "kind": "异常",
+     "violate": "空值",
+     "strategy": "",
+     "params": {
+      "projectId": "（query 传空串 projectId=）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝工程ID不能为空（必填仅判空串这一种违例，契约 §m05-12）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s10",
+   "name": "成本汇总分页查询：四类并列、过滤与分页排序钳制",
+   "api_id": "API-m05-19",
+   "apis": [
+    "API-m05-19"
+   ],
+   "uc": "m05-UC-003",
+   "precondition": "P-run 重算后 t_sw_compare_summary ≥21 行且 summary_type 至少覆盖两类（四类各有数据依赖 m03/m04 匹配链路造数齐备；本轮按存在维度断言并列性）；存在已知 object_key 值与已知汇总行 id；P-run 工程名含子串「IT对比」（projectName exists 过滤用）",
+   "restore": "只读接口无写库（数据由 s03 重算场景提供）",
+   "dims": [
+    "过滤键（projectId/summaryType/objectKey/id/projectName）",
+    "分页（pageOffset/pageSize 钳制）",
+    "排序（sortName/sortOrder 白名单）",
+    "零分母 NULL 语义"
+   ],
+   "data": "JSON body 由 BwTable 组装、页面固定 pageSize=20；（请求体本身）取真实 JSON；对照基线＝同条件 SQL COUNT/WHERE/ORDER BY",
+   "cover": "单接口｜汇总五个过滤键语义＋四类并列返回默认序 summary_type ASC→cost_diff DESC→id ASC＋分页钳制 20/100＋排序白名单拒绝文案",
+   "expect_note": "不传 summaryType 返回多类混合行＝四类并列不是缺陷（页面靠该列分组 [m05]）；diff_pct 工程侧为 0 时存 NULL 不是 0（表结构 §m05 零分母口径，SQL 层断言）",
+   "request": "POST /compare/summary/load.do  bwTicket: <token>\n{\"projectId\":\"<P-run>\",\"pageSize\":20,\"pageOffset\":1}\n→ {\"code\":\"0\",\"data\":{\"items\":[CostSummaryVO{summaryType,objectKey,objectName,engineerTotal,standardTotal,costDiff,diffPct,itemCount,dataIssue}],\"count\":N}}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "不带 summaryType 全量查询并与 SQL 对照",
+     "expect": "每行 summaryType ∈ {JOB,PROJECT,DEVICE,ASSET}（SW_COST_SUMMARY_TYPE 码表内）；items 默认序 summary_type ASC→cost_diff DESC→id ASC 与 SQL ORDER BY 逐位一致（契约 §m05-19 默认序）"
+    },
+    {
+     "no": 2,
+     "action": "SELECT diff_pct,engineer_total FROM t_sw_compare_summary WHERE project_id=P-run AND engineer_total=0",
+     "expect": "工程侧合计为 0 的行 diff_pct IS NULL（NULL 语义非 0，零分母不计算占比；表结构 §m05 diff_pct 列注记 [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s10-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 20,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、data.count=同条件 SQL COUNT、items 长度=min(20,count)、每行 projectId=P-run 且 VO 十字段名齐（summaryType/objectKey/objectName/engineerTotal/standardTotal/costDiff/diffPct/itemCount/dataIssue＋id，契约 §m05-19 VO）"
+    },
+    {
+     "no": "m05-s10-c2",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "summaryType": "JOB"
+     },
+     "expect": "code=\"0\"、每行 summaryType=\"JOB\"（精确匹配码表 SW_COST_SUMMARY_TYPE）、count=SQL COUNT WHERE summary_type='JOB'（四类并列接口面：过滤前多类混合、过滤后单类 [m05]）"
+    },
+    {
+     "no": "m05-s10-c3",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "projectName": "IT对比（P-run 工程名子串）"
+     },
+     "expect": "code=\"0\"、命中行 project_id 均指向 t_sw_project.project_name LIKE '%IT对比%' 的工程（exists 子查询语义，本表不存工程名，用 SQL join 独立基准核对 [m05]）；用未命中子串时 items=[]、count=0 且 code=\"0\""
+    },
+    {
+     "no": "m05-s10-c4",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "summaryType": "JOB",
+      "objectKey": "<前置已知 object_key 值>",
+      "pageSize": 100
+     },
+     "expect": "code=\"0\"、每行 objectKey 全等该值（object_key 跨类共用一列＝唯一定位须 summaryType＋objectKey 两键并带，契约 §m05-19）"
+    },
+    {
+     "no": "m05-s10-c5",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "id": "<前置已知汇总行ID>",
+      "pageSize": 20,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、items 长度=1 且 items[0].id=传入 id（id 精确匹配，契约 §m05-19）"
+    },
+    {
+     "no": "m05-s10-c6",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 200,
+      "pageOffset": 1
+     },
+     "expect": "code=\"0\"、items 长度=min(count,100)（页面固定 20、直传 200 被钳制为 100 不报错，契约 §m05-19 钳制口径）[m05]"
+    },
+    {
+     "no": "m05-s10-c7",
+     "kind": "异常",
+     "violate": "边界值",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "pageSize": 10,
+      "pageOffset": 0
+     },
+     "expect": "code=\"0\"、items 与 pageOffset=1 首页一致（<1 归一为第 1 页；pageOffset=2 时与首页 id 无交集，页码语义同明细接口，契约 §m05-19）"
+    },
+    {
+     "no": "m05-s10-c8",
+     "kind": "异常",
+     "violate": "格式",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "sortName": "secret（非模型字段名）"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝不支持的排序字段: secret（白名单拒绝并回显，契约 §m05-19）"
+    },
+    {
+     "no": "m05-s10-c9",
+     "kind": "异常",
+     "violate": "格式",
+     "strategy": "",
+     "params": {
+      "projectId": "<P-run>",
+      "sortName": "costDiff",
+      "sortOrder": "up"
+     },
+     "expect": "HTTP=200、code=\"1\"、msg 逐字＝排序方向仅支持 asc / desc: up（asc/desc 忽略大小写，其余拒绝，契约 §m05-19）"
+    }
+   ]
+  },
+  {
+   "sid": "m05-s11",
+   "name": "成本汇总下拉初始化（summaryType 单组字典）",
+   "api_id": "API-m05-20",
+   "apis": [
+    "API-m05-20"
+   ],
+   "uc": "m05-UC-003",
+   "precondition": "已登录（bwTicket 有效）；无库前置（字典装配纯只读）；字典 SW_COST_SUMMARY_TYPE 已按 02-dict.sql 初始化（与明细版 index.do 的两组不同＝本接口仅一组）",
+   "restore": "只读接口无写库",
+   "dims": [
+    "请求体形态（{} 空对象／无 body）"
+   ],
+   "data": "前端固定传 {}；required=false 允许无 body；无其它入参维度",
+   "cover": "单接口｜summary/index.do 仅一组 summaryType，值集＝四码值 JOB/PROJECT/DEVICE/ASSET",
+   "expect_note": "组数与明细版不同（仅 1 组，无 thresholdFlag/hitDimension 泄漏 [m05]）；无异常等价类＝豁免注因见参数维度对账表",
+   "request": "POST /compare/summary/index.do  Content-Type: application/json  bwTicket: <token>\n{}\n→ {\"code\":\"0\",\"data\":{\"dicItems\":[{\"name\":\"summaryType\",\"values\":[JOB,PROJECT,DEVICE,ASSET]}]}}",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /compare/summary/index.do 带 {}",
+     "expect": "code=\"0\"；data.dicItems 恰 1 组、name 逐字＝summaryType（契约 §m05-20 仅此一组）"
+    },
+    {
+     "no": 2,
+     "action": "values 与 docs/sql/02-dict.sql SW_COST_SUMMARY_TYPE 码值逐一比对",
+     "expect": "值集＝{JOB,PROJECT,DEVICE,ASSET}、数量 4 双向相等（字典表独立基准 [m05]）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m05-s11-c1",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "（请求体本身）": "{}（空 JSON 对象，前端固定传法）"
+     },
+     "expect": "code=\"0\"、dicItems 仅 1 组 name=summaryType、值集={JOB,PROJECT,DEVICE,ASSET} 与 02-dict.sql 字典行逐一相等；不含 thresholdFlag/hitDimension 组（与明细版装配差异即契约点，契约 §m05-20）"
+    },
+    {
+     "no": "m05-s11-c2",
+     "kind": "正常",
+     "strategy": "",
+     "params": {
+      "（请求体本身）": "（不发 JSON body）"
+     },
+     "expect": "HTTP=200、code=\"0\"、组内容（name 与 4 码值集合）与 c1 完全一致（required=false 容忍无 body，入参不参与装配，契约 §m05-20）"
+    }
+   ]
+  }
+ ]
+}
