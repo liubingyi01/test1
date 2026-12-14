@@ -1995,7 +1995,7 @@
       "pageOffset": 2,
       "pageSize": 10
      },
-     "expect": "code=\"0\"、items 长度=10、count=17，items 第 11~17 项与第 1 页 7 行合计 17 行不重不漏"
+     "expect": "code=\"0\"、items 长度=7（17 行的第 2 页＝残页 17−1×10，行偏移 (pageOffset-1)×pageSize，PageParamSupport.java:52-60）、count=17，与 pageOffset=1 的 10 行合并后 id 不重不漏共 17 行"
     },
     {
      "no": "m04-s09-c2",
