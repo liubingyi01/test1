@@ -1,0 +1,1916 @@
+{
+ "module": {
+  "id": "m01",
+  "name": "送审资料导入"
+ },
+ "overview": {
+  "scope": "m01 送审资料导入全部 9 个接口（API-m01-01~09：batchImport／singleImport／batchProgress／batchDetail／project.load／voltageOptions／project.reprocess／project.index／project.delete，包 com.bw.test.submission）",
+  "notes": "①测试策略页签缺失：docs/itest/测试文档/ 下仅《测试策略.md》147B 人件口径（导入范围 PDF/Excel/Word/BT1、100MB、对不上的都报错不影响对得上的、结算优先、定额编码精确一致其他跳过），无 md/测试策略/ 页签目录，策略账未对账＝test-m01-01，按『无策略页签』照常推进（member 口径 2026-11-24）；②批量导入 200MB/2GB/500工程 三项上限边界不可构造＝test-m01-02，coverage.param 注因豁免；③API-m01-08/09＝框架继承 CRUD 本仓无源码，断言限前端实证传参＋本仓 getDics/删除覆盖语义；④人件口径（100MB、不含压缩包）与契约基线（200MB、含 zip/rar/7z）不一致，设计按两 md（以代码为准）推进，不构造 100MB 用例；⑤登录态失效（bwTicket 缺失/过期）响应形态本仓无拦截器源码（接口清单 §3.3-2 请先探测再定断言），本轮不设该腿用例；⑥s06 为 OAT 单参数用例（一次只变一个参数），非全组合；⑥本轮测试凭据缺失，脚本只交付＋collect 零错，真实执行待环境输入补齐后进行",
+  "req_basis": "开发库 docs/requirements/LARI-5/01-送审资料导入.md（UC-001~UC-003、BR-001~BR-008、§5 状态流转）",
+  "main_tables": "t_sw_import_batch／t_sw_project／t_sw_project_file",
+  "baseline_commit": "5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§m01）＋docs/itest/上游材料/字段级参数契约表.md（§m01）",
+  "req_label": "开发库 docs/requirements/LARI-5/01",
+  "req_items": [
+   {
+    "uc": "UC-001",
+    "name": "批量导入送审资料",
+    "sids": [
+     "m01-s01",
+     "m01-s04",
+     "m01-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-002",
+    "name": "单工程导入送审资料",
+    "sids": [
+     "m01-s02",
+     "m01-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-003",
+    "name": "查询导入工程列表",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m01-01",
+   "name": "批量导入送审资料",
+   "method": "POST",
+   "path": "/submission/batchImport.do",
+   "envelope": "BwResult{code,msg,data}，code 为字符串 \"0\"/\"1\"，业务失败 HTTP 仍 200",
+   "auth": "仅登录态：请求头 bwTicket（无接口级权限注解，@RequiresPermissions 全仓 0 处实际使用）；另挂 @OperateLog sw_batch_import",
+   "caller": "导入页「批量导入」（web/src/views/submission/import/index.vue）",
+   "evidence": "SwImportController#batchImport（SwImportController.java:56，方法体 56-68）",
+   "desc": "multipart 上传送审资料建批次，受理后异步解析，前端凭 batchId 2s 轮询 API-m01-03",
+   "resp_fields": "data{batchId,batchNo(yyyyMMddHHmmss+6位随机),status=RUNNING,acceptedFiles,message=已受理 N 个文件，正在后台解析}",
+   "err_impl": "code=\"1\"＋msg 逐条：请选择要导入的送审资料／不支持的文件格式: {文件名}／单个文件不能超过 200MB: {文件名}／单次总量不能超过 2GB／单次最多 500 个工程／导入说明长度不能超过 100（SwImportAppService.java:452-483、:141-143）；IllegalStateException（临时目录/队列满/批次号冲突）不被 Controller 捕获走框架异常处理",
+   "code_note": "以代码为准（基线 commit 5e0fb57 两 md 取证）",
+   "rows": [
+    {
+     "field": "files",
+     "type": "MultipartFile[]",
+     "req": "是",
+     "source": "SwImportController.java:60；SwImportAppService.java:79-81、:452-483",
+     "rule": "至少 1 个；扩展名（小写）白名单 zip/rar/7z/pdf/xls/xlsx/doc/docx/bt1；单文件≤200MB（bwapp.sw.import.max-file-size 默认 209715200）；整批总量≤2GB；文件数>500×100 拒绝；容器级 spring multipart 上限与应用级同值（application.yml:50-51）",
+     "domain": "白名单 9 种扩展名",
+     "example": "ITEST_M01_110kV工程结算书.xlsx",
+     "err": "空列表→请选择要导入的送审资料；白名单外→不支持的文件格式: {文件名}",
+     "effect": "受理后落 t_sw_import_batch（status=RUNNING）并异步解析"
+    },
+    {
+     "field": "remark",
+     "type": "String",
+     "req": "否",
+     "source": "SwImportAppService.java:141-143；docs/sql/01-ddl.sql:21",
+     "rule": "可空；长度>100 失败「导入说明长度不能超过 100」；落库 varchar(100)",
+     "domain": "任意串 ≤100 字",
+     "example": "接口测试批量导入",
+     "err": "超长→code=\"1\"＋导入说明长度不能超过 100",
+     "effect": "落 t_sw_import_batch.remark"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-02",
+   "name": "单工程导入送审资料",
+   "method": "POST",
+   "path": "/submission/singleImport.do",
+   "envelope": "BwResult{code,msg,data}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；另挂 @OperateLog sw_single_import",
+   "caller": "导入页「单工程导入」",
+   "evidence": "SwImportController#singleImport（SwImportController.java:83，方法体 83-94）",
+   "desc": "单工程同步导入：建批次（SINGLE）＋建档工程（PENDING），同步完成后批次终态 SUCCESS，无需轮询",
+   "resp_fields": "data{batchId,batchNo,projectId,projectName,voltageLevel,costFileType=null（建档阶段不做择一）,duplicated（BR-007 同名新建不拒绝）,excludedFiles=[]（本阶段不做三档择一）}",
+   "err_impl": "code=\"1\"＋msg：同 API-m01-01 校验文案＋工程名称长度不能超过 200（:277-279）／多个工程请使用『批量导入』（:282-284）；批次号冲突重试 3 次失败抛 IllegalStateException 走框架异常处理",
+   "code_note": "以代码为准；类 Javadoc 声称「未识别出任何可处理文件→拒绝」但方法体无该分支，契约以代码为准",
+   "rows": [
+    {
+     "field": "files",
+     "type": "MultipartFile[]",
+     "req": "是",
+     "source": "SwImportAppService.java:275、:282-284、:452-483",
+     "rule": "同 API-m01-01 validateFiles 一套；附加：files.length>1 且各文件父目录不一致→失败「多个工程请使用『批量导入』」",
+     "domain": "白名单 9 种扩展名",
+     "example": "ITEST_M01_110kV测试工程结算书.xlsx",
+     "err": "同 API-m01-01＋多父目录拒绝",
+     "effect": "建 SINGLE 批次＋PENDING 工程＋文件行，同步完成批次 SUCCESS"
+    },
+    {
+     "field": "projectName",
+     "type": "String",
+     "req": "否",
+     "source": "SwImportAppService.java:277-279、:528-540",
+     "rule": "可空；长度>200 失败「工程名称长度不能超过 200」；留空按 BR-005 推导：入参→第一个文件父文件夹名→去扩展名文件名主干，截断至 200",
+     "domain": "任意串 ≤200 字",
+     "example": "ITEST_M01_同名复用工程",
+     "err": "超长→工程名称长度不能超过 200",
+     "effect": "决定 t_sw_project.project_name 与电压等级提取源（BR-006）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-03",
+   "name": "查询导入批次进度",
+   "method": "POST",
+   "path": "/submission/batchProgress.do",
+   "envelope": "BwResult{code,msg,data}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；无 @OperateLog",
+   "caller": "导入页轮询（2000ms×最多 150 次，终态停轮转调 batchDetail）",
+   "evidence": "SwImportController#batchProgress（SwImportController.java:102，方法体 102-109）",
+   "desc": "按 batchId 查批次进度，直读 t_sw_import_batch 行字段",
+   "resp_fields": "data{batchNo,status(RUNNING/SUCCESS/PARTIAL/FAILED),total,done,percent(终态=100，运行态 min(100,successProjects*100/total)，total<=0 为 0),successProjects,unrecognizedFiles,excludedFiles,errorMsg(仅 FAILED 有值)}",
+   "err_impl": "code=\"1\"＋msg：批次ID不能为空（:357-359）／批次不存在：{batchId}（:361-363）",
+   "code_note": "以代码为准（BatchProgressResp Javadoc 提到的进程内 Holder 未参与 buildProgress 取数）",
+   "rows": [
+    {
+     "field": "batchId",
+     "type": "String",
+     "req": "是",
+     "source": "SwImportController.java:103；SwImportAppService.java:357-363；web/src/api/submission.js:44-48",
+     "rule": "POST query 通道上送；null 或 trim 空串失败；库中不存在失败",
+     "domain": "t_sw_import_batch.id 或任意串",
+     "example": "单工程导入返回的 batchId",
+     "err": "空白→批次ID不能为空；不存在→批次不存在：{batchId}",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-04",
+   "name": "查看批次结果明细",
+   "method": "POST",
+   "path": "/submission/batchDetail.do",
+   "envelope": "BwResult{code,msg,data}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；无 @OperateLog",
+   "caller": "导入页进度终态后拉明细",
+   "evidence": "SwImportController#batchDetail（SwImportController.java:117，方法体 117-124）",
+   "desc": "按 batchId 返回批次进度＋工程全量实体清单＋择一排除/未识别两清单，三清单整批直出不分页",
+   "resp_fields": "data{batch(同 API-m01-03 九项),projects[](实体 15 字段直出，含 folderPath，createTime/updateTime 序列化 yyyy-MM-dd HH:mm:ss),excludedFiles[]{fileName,excludeReason}(内层 projectName 未装配),unrecognizedFiles[]{fileName,reason}(fileTypeSource=NONE→「不支持的格式」，fileType=OTHER→「未识别出文件类型」)}",
+   "err_impl": "code=\"1\"＋msg：批次ID不能为空（:377-379）／批次不存在：{batchId}（:381-383）",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "batchId",
+     "type": "String",
+     "req": "是",
+     "source": "SwImportController.java:118；SwImportAppService.java:377-383；web/src/api/submission.js:55-59",
+     "rule": "POST query 通道；null/空白失败；不存在失败",
+     "domain": "t_sw_import_batch.id 或任意串",
+     "example": "本批次 batchId",
+     "err": "空白→批次ID不能为空；不存在→批次不存在：{batchId}",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-05",
+   "name": "送审工程列表分页查询",
+   "method": "POST",
+   "path": "/submission/project/load.do",
+   "envelope": "BwResult{code,msg,data}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；挂 @OperateLog swProjectLoad",
+   "caller": "工程管理列表页（BwTable 只上送 pageSize+pageOffset）",
+   "evidence": "SwProjectController#load 覆盖框架 ExtendController#load（SwProjectController.java:92，方法体 92-108）",
+   "desc": "JSON 条件分页查询工程列表（9 项投影），总数与分页共用同一 WHERE 集",
+   "resp_fields": "data{items[]{id,projectName,voltageLevel,costFileType,fileCount,processStatus,processProgress,failReason,batchNo,createTime(可 null，yyyy-MM-dd HH:mm:ss)}（投影不含 batchId/folderPath/creator/creatorUserId/updateTime）,count}",
+   "err_impl": "code=\"1\"＋msg：不支持的排序字段: {x}／排序方向仅支持 asc / desc: {x}（SortParamSanitizer.java:84-107）；其余 RuntimeException 也转 fail(e.getMessage())、data=null，前端不拿到 500；空条件传 {} 即可",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "projectName",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject_SqlMap.xml:70-72",
+     "rule": "模糊匹配 LIKE '%x%'，非空才拼条件",
+     "domain": "任意串",
+     "example": "ITEST_M01",
+     "err": "无显式校验",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "voltageLevel",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject_SqlMap.xml:73-75；docs/sql/01-ddl.sql:49",
+     "rule": "精确等值，取值形如 {数值}kV，下拉值来自 API-m01-06",
+     "domain": "110kV 等",
+     "example": "110kV",
+     "err": "码表外值→count=0 不报错",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "costFileType",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject_SqlMap.xml:76-78；02-dict.sql:43-45",
+     "rule": "精确等值，字典 SW_COST_FILE_TYPE＝BUDGET/SETTLEMENT/ESTIMATE",
+     "domain": "BUDGET/SETTLEMENT/ESTIMATE",
+     "example": "SETTLEMENT",
+     "err": "码表外值→count=0",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "processStatus",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject_SqlMap.xml:79-81；02-dict.sql:51-54",
+     "rule": "精确等值，字典 SW_PROJECT_STATUS＝PENDING/RUNNING/DONE/FAILED",
+     "domain": "PENDING/RUNNING/DONE/FAILED",
+     "example": "PENDING",
+     "err": "码表外值→count=0",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "batchNo",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject_SqlMap.xml:67-69；custom.js:16",
+     "rule": "精确等值（页面搜索列「导入批次」为 text 输入）",
+     "domain": "任意串",
+     "example": "自建批次 batch_no",
+     "err": "无匹配→count=0",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject.java:27；SwProject_SqlMap.xml:61-66",
+     "rule": "精确等值（实体承载可查列，前端页面未使用）",
+     "domain": "t_sw_project.id",
+     "example": "自建工程 id",
+     "err": "无匹配→count=0",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "batchId",
+     "type": "String",
+     "req": "否",
+     "source": "SwProject.java:30；SwProject_SqlMap.xml:61-66",
+     "rule": "精确等值（实体承载可查列，前端页面未使用）",
+     "domain": "t_sw_import_batch.id",
+     "example": "自建批次 id",
+     "err": "无匹配→count=0",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "req": "否",
+     "source": "SwProjectAppService.java:68-71,92-94；PageParamSupport.java:20-24,52-60",
+     "rule": "1-based 页码（非偏移量）；<1 由框架 BaseModel setter 归一为 1；>1 时折算行偏移并忽略 beginNum；无 pageNo 键",
+     "domain": ">=1 的整数",
+     "example": "1",
+     "err": "<1→归一为 1 不报错",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "req": "否",
+     "source": "SwProjectAppService.java:41,44,84-95；SwProject_SqlMap.xml:13-19",
+     "rule": "缺省或 <1→20；>100→夹到 100；SQL LIMIT #{beginNum},#{pageSize}",
+     "domain": "整数",
+     "example": "20",
+     "err": "越界自动夹逼不报错",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "req": "否",
+     "source": "SortParamSanitizer.java:84-107；SwProject_SqlMap.xml:22-31",
+     "rule": "必须命中 SwProject（含父类）反射字段名（camelCase），命中转 t.UPPER_SNAKE 进 ORDER BY；空则默认 t.create_time DESC",
+     "domain": "实体字段名（如 createTime）",
+     "example": "createTime",
+     "err": "不命中→code=\"1\"＋不支持的排序字段: {x}",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "req": "否",
+     "source": "SortParamSanitizer.java:88-94",
+     "rule": "非空时必须 asc/desc（大小写不敏感，trim+lower 归一）",
+     "domain": "asc/desc",
+     "example": "asc",
+     "err": "否则→排序方向仅支持 asc / desc: {x}",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "beginNum",
+     "type": "Integer",
+     "req": "否",
+     "source": "PageParamSupport.java:13-24,52-60",
+     "rule": "行偏移兜底键；框架 BaseModel 上 @JsonIgnore，JSON 绑定不进来，仅进程内直传生效（负数归 0）",
+     "domain": "前端不可传（JSON 不可绑定）",
+     "example": "JSON 传 5",
+     "err": "无（对结果无效）",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-06",
+   "name": "电压等级选项查询",
+   "method": "POST",
+   "path": "/submission/project/voltageOptions.do",
+   "envelope": "BwResult{code,msg,data}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；无 @OperateLog",
+   "caller": "工程列表页电压等级下拉（queryVoltageOptions({})）",
+   "evidence": "SwProjectController#voltageOptions（SwProjectController.java:120，方法体 120-127）",
+   "desc": "返回已导入工程中出现过的非空电压等级去重值",
+   "resp_fields": "data=List<String>：{数值}kV 格式，按去掉 kV 后数值 CAST DECIMAL 升序；无数据返回 []（非 null）",
+   "err_impl": "仅 RuntimeException 兜底转 fail(e.getMessage())、data=null（:124-126），无显式业务校验分支",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "（无业务字段）",
+     "type": "无",
+     "req": "否",
+     "source": "SwProjectController.java:121；web/src/api/submission.js:90-94",
+     "rule": "方法签名无参；前端仍 post 空 JSON 对象，服务端不读取请求体",
+     "domain": "固定 {}",
+     "example": "{}",
+     "err": "无业务校验",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-07",
+   "name": "重新处理失败工程",
+   "method": "POST",
+   "path": "/submission/project/reprocess.do",
+   "envelope": "BwResult<Void>{code,msg,data=null}，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket；挂 @OperateLog sw_project_reprocess",
+   "caller": "工程列表页 FAILED 行「重新处理」按钮",
+   "evidence": "SwProjectController#reprocess（SwProjectController.java:141，方法体 141-152）",
+   "desc": "失败工程重置 PENDING 重新进队列，不新增工程记录（需求册 §5 状态流转 失败→待处理）",
+   "resp_fields": "data=null（BwResult.success() 无返回体）",
+   "err_impl": "code=\"1\"＋msg：工程ID不能为空（:186-188）／工程不存在：{projectId}（:190-193）／仅失败状态可重新处理（:194-196）",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "req": "是",
+     "source": "SwProjectController.java:145；SwProjectAppService.java:184-204；web/src/api/submission.js:112-116",
+     "rule": "POST query 通道；null/trim 空失败；不存在失败；process_status≠FAILED 失败；成功置 PENDING、process_progress=0、fail_reason=空串（非 null）、刷新 update_time",
+     "domain": "t_sw_project.id",
+     "example": "自建 FAILED 工程 id",
+     "err": "三段校验文案见 err_impl",
+     "effect": "UPDATE t_sw_project 状态三字段，不新增行；重复调用因状态非 FAILED 而失败（幂等）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-08",
+   "name": "工程列表页字典初始化（框架继承）",
+   "method": "POST",
+   "path": "/submission/project/index.do",
+   "envelope": "BwResult{code,msg,data}，框架外壳，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket",
+   "caller": "工程列表页初始化（initSwProjectIndex({})）",
+   "evidence": "框架 ExtendController#index 继承 CRUD 本仓无源码；字典内容本仓覆盖 getDics（SwProjectAppService.java:228-248）",
+   "desc": "返回搜索列字典 dicItems；voltageLevel 明确不走本接口（走 API-m01-06）",
+   "resp_fields": "data.dicItems[]{name(＝搜索列 prop),values[]{value,label}}：costFileType→BUDGET 概算/SETTLEMENT 结算/ESTIMATE 估算；processStatus→PENDING 待处理/RUNNING 处理中/DONE 已完成/FAILED 失败",
+   "err_impl": "其余失败外壳由框架统一返回（本仓无源码，无显式业务文案可取证）",
+   "code_note": "框架继承 CRUD，本仓无源码，请求/响应以前端传参与消费实证＋本仓覆盖实现为取证",
+   "rows": [
+    {
+     "field": "（无业务字段）",
+     "type": "无",
+     "req": "否",
+     "source": "web/src/api/submission.js:67-71；index.vue:94",
+     "rule": "前端固定 post 空 JSON 对象，不携带业务字段；框架入参形态本仓无源码",
+     "domain": "固定 {}",
+     "example": "{}",
+     "err": "无显式业务校验",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m01-09",
+   "name": "删除送审工程（框架继承）",
+   "method": "POST",
+   "path": "/submission/project/delete.do",
+   "envelope": "BwResult{code,msg,data=null}，框架外壳，同 API-m01-01 口径",
+   "auth": "仅登录态：请求头 bwTicket",
+   "caller": "工程列表页按行删除（deleteSwProject({id: row.id})）",
+   "evidence": "框架 ExtendController#delete 本仓无源码；本仓覆盖删除语义 SwProjectAppService#delete（:125-132、:147-151）",
+   "desc": "删除工程：先删 t_sw_project_file 再删 t_sw_project（DDL 无外键，应用层级联）",
+   "resp_fields": "data=null（返回体细节由框架决定、本仓无源码，前端不消费仅提示删除成功）",
+   "err_impl": "本仓删除路径无显式业务校验文案（空 id 幂等直接返回），异常走框架统一异常处理",
+   "code_note": "框架继承 CRUD，本仓无源码；需求册用例清单未覆盖删除操作",
+   "rows": [
+    {
+     "field": "id",
+     "type": "String",
+     "req": "是",
+     "source": "web/src/api/submission.js:101-105；SwProjectAppService.java:125-132、:147-151",
+     "rule": "JSON body 上送；projectId null/trim 空→直接返回不抛异常（幂等）；非空→先删文件行再删主表行；重复删除同一 ID 第二次影响 0 行",
+     "domain": "t_sw_project.id 或空串",
+     "example": "自建工程 id",
+     "err": "无显式业务文案",
+     "effect": "DELETE t_sw_project_file（按 project_id）＋DELETE t_sw_project（按 id）"
+    }
+   ]
+  }
+ ],
+ "db": {
+  "ddl": "docs/sql/01-ddl.sql（经 docs/itest/上游材料/表结构.md §m01 转录，基线 commit 5e0fb57）",
+  "tables": [
+   {
+    "table": "t_sw_import_batch",
+    "role": "送审资料导入批次（uk_batch_no 唯一＝批次号幂等键）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键（＝接口返回 batchId）"
+     },
+     {
+      "f": "batch_no",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "批次号，UNIQUE uk_batch_no"
+     },
+     {
+      "f": "import_type",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_IMPORT_TYPE：BATCH/SINGLE"
+     },
+     {
+      "f": "remark",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "导入说明"
+     },
+     {
+      "f": "total_projects",
+      "t": "INT",
+      "req": "否",
+      "desc": "识别出的工程数"
+     },
+     {
+      "f": "success_projects",
+      "t": "INT",
+      "req": "否",
+      "desc": "成功建立工程数"
+     },
+     {
+      "f": "excluded_files",
+      "t": "INT",
+      "req": "否",
+      "desc": "择一排除文件数"
+     },
+     {
+      "f": "unrecognized_files",
+      "t": "INT",
+      "req": "否",
+      "desc": "未识别文件数"
+     },
+     {
+      "f": "status",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_BATCH_STATUS：RUNNING/SUCCESS/PARTIAL/FAILED（idx_status）"
+     },
+     {
+      "f": "error_msg",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "整批失败原因"
+     },
+     {
+      "f": "start_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "开始时间"
+     },
+     {
+      "f": "end_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "结束时间"
+     },
+     {
+      "f": "creator",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "创建人"
+     },
+     {
+      "f": "creator_user_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "创建人ID"
+     },
+     {
+      "f": "create_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "创建时间（idx_create_time 清理走时间窗口）"
+     },
+     {
+      "f": "update_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "更新时间"
+     }
+    ]
+   },
+   {
+    "table": "t_sw_project",
+    "role": "送审工程（uk_batch_folder＝batch_no+folder_path 导入幂等键；无外键）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键（下游模块 projectId 指向此列）"
+     },
+     {
+      "f": "batch_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属批次ID"
+     },
+     {
+      "f": "batch_no",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "批次号（冗余便于筛选）"
+     },
+     {
+      "f": "project_name",
+      "t": "VARCHAR(200)",
+      "req": "是",
+      "desc": "工程名称（idx_project_name）"
+     },
+     {
+      "f": "folder_path",
+      "t": "VARCHAR(500)",
+      "req": "是",
+      "desc": "最小层级文件夹相对路径（幂等键组成）"
+     },
+     {
+      "f": "voltage_level",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "电压等级，统一 {数值}kV（idx_voltage_level）"
+     },
+     {
+      "f": "cost_file_type",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "SW_COST_FILE_TYPE：ESTIMATE/BUDGET/SETTLEMENT"
+     },
+     {
+      "f": "file_count",
+      "t": "INT",
+      "req": "否",
+      "desc": "保留的送审文件数"
+     },
+     {
+      "f": "process_status",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_PROJECT_STATUS：PENDING/RUNNING/DONE/FAILED（idx_process_status）"
+     },
+     {
+      "f": "process_progress",
+      "t": "TINYINT",
+      "req": "否",
+      "desc": "处理进度 0-100"
+     },
+     {
+      "f": "fail_reason",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "失败原因"
+     },
+     {
+      "f": "creator",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "创建人"
+     },
+     {
+      "f": "creator_user_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "创建人ID"
+     },
+     {
+      "f": "create_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "创建时间"
+     },
+     {
+      "f": "update_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "更新时间"
+     }
+    ]
+   },
+   {
+    "table": "t_sw_project_file",
+    "role": "送审文件（无业务唯一键，清理须按 project_id 删）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程ID（idx_project_id）"
+     },
+     {
+      "f": "att_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "附件ID（关联框架 bw_attr_file，本仓无 DDL）"
+     },
+     {
+      "f": "file_name",
+      "t": "VARCHAR(255)",
+      "req": "是",
+      "desc": "原始文件名（不含路径）"
+     },
+     {
+      "f": "folder_path",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "文件相对路径（含层级）"
+     },
+     {
+      "f": "file_ext",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "扩展名（小写）"
+     },
+     {
+      "f": "file_size",
+      "t": "BIGINT",
+      "req": "否",
+      "desc": "文件大小（字节）"
+     },
+     {
+      "f": "file_type",
+      "t": "VARCHAR(30)",
+      "req": "否",
+      "desc": "SW_FILE_TYPE：ESTIMATE/BUDGET/SETTLEMENT/PROPOSAL/FEASIBILITY/OTHER（idx_file_type）"
+     },
+     {
+      "f": "file_type_source",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "无字典枚举：NAME/CONTENT/NONE"
+     },
+     {
+      "f": "multi_type_hit",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "多类型命中备注（BR-001 第 3 段）"
+     },
+     {
+      "f": "is_excluded",
+      "t": "TINYINT",
+      "req": "否",
+      "desc": "择一排除 0否/1是（idx_is_excluded）"
+     },
+     {
+      "f": "exclude_reason",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "排除原因"
+     },
+     {
+      "f": "sort_no",
+      "t": "INT",
+      "req": "否",
+      "desc": "排序号"
+     },
+     {
+      "f": "creator",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "创建人"
+     },
+     {
+      "f": "creator_user_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "创建人ID"
+     },
+     {
+      "f": "create_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "创建时间"
+     },
+     {
+      "f": "update_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "更新时间"
+     }
+    ]
+   }
+  ],
+  "codes": [
+   {
+    "code": "SW_IMPORT_TYPE",
+    "src": "docs/sql/02-dict.sql:27-28",
+    "use": "t_sw_import_batch.import_type＝BATCH/SINGLE 落库断言"
+   },
+   {
+    "code": "SW_BATCH_STATUS",
+    "src": "docs/sql/02-dict.sql:34-37",
+    "use": "批次状态枚举（batchProgress 断言域）"
+   },
+   {
+    "code": "SW_COST_FILE_TYPE",
+    "src": "docs/sql/02-dict.sql:43-45",
+    "use": "load.do costFileType 过滤与 index.do 字典三类"
+   },
+   {
+    "code": "SW_PROJECT_STATUS",
+    "src": "docs/sql/02-dict.sql:51-54",
+    "use": "load.do processStatus 过滤与 index.do 字典四类"
+   },
+   {
+    "code": "SW_FILE_TYPE",
+    "src": "docs/sql/02-dict.sql:60-65",
+    "use": "t_sw_project_file.file_type 六类（OTHER＝未识别）"
+   },
+   {
+    "code": "file_type_source",
+    "src": "无字典（DDL 注释枚举 01-ddl.sql:79）",
+    "use": "NAME/CONTENT/NONE，NONE 决定 batchDetail 未清单 reason 文案"
+   }
+  ]
+ },
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m01-01",
+    "name": "批量导入送审资料",
+    "sids": [
+     "m01-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-02",
+    "name": "单工程导入送审资料",
+    "sids": [
+     "m01-s02",
+     "m01-s03",
+     "m01-s04",
+     "m01-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-03",
+    "name": "查询导入批次进度",
+    "sids": [
+     "m01-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-04",
+    "name": "查看批次结果明细",
+    "sids": [
+     "m01-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "name": "送审工程列表分页查询",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-06",
+    "name": "电压等级选项查询",
+    "sids": [
+     "m01-s07"
+    ],
+    "reason": "等价类异常侧注因豁免：本接口无业务入参（契约 API-m01-06 方法签名无参、前端固定上送空对象），异常侧无可构造入参维度；电压取值格式 {数值}kV 由 BR-006 统一定义"
+   },
+   {
+    "api_id": "API-m01-07",
+    "name": "重新处理失败工程",
+    "sids": [
+     "m01-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-08",
+    "name": "工程列表页字典初始化（框架继承）",
+    "sids": [
+     "m01-s08"
+    ],
+    "reason": "等价类异常侧注因豁免：前端固定上送空对象、无可构造入参维度；字典枚举值域由码表 SW_COST_FILE_TYPE（择一优先级结算＞概算＞估算，BR-004）与 SW_PROJECT_STATUS 定义"
+   },
+   {
+    "api_id": "API-m01-09",
+    "name": "删除送审工程（框架继承）",
+    "sids": [
+     "m01-s10"
+    ],
+    "reason": ""
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m01-01",
+    "field": "files",
+    "rule": "至少1个＋白名单9扩展名",
+    "sids": [
+     "m01-s01"
+    ],
+    "reason": "单文件≤200MB／总量≤2GB／文件数>500×100 三条上限边界未构造，注因豁免＝test-m01-02（容器上限与应用上限同值 209715200、2GB/5万文件体量测试环境不可造）"
+   },
+   {
+    "api_id": "API-m01-01",
+    "field": "remark",
+    "rule": "可空，≤100",
+    "sids": [
+     "m01-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-02",
+    "field": "files",
+    "rule": "同 m01-01＋多父目录拒绝",
+    "sids": [
+     "m01-s02",
+     "m01-s03",
+     "m01-s04",
+     "m01-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-02",
+    "field": "projectName",
+    "rule": "可空，≤200，空按 BR-005 推导",
+    "sids": [
+     "m01-s02",
+     "m01-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-03",
+    "field": "batchId",
+    "rule": "必填，query 通道，空白/不存在拒绝",
+    "sids": [
+     "m01-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-04",
+    "field": "batchId",
+    "rule": "必填，query 通道，空白/不存在拒绝",
+    "sids": [
+     "m01-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "projectName",
+    "rule": "LIKE 模糊",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "voltageLevel",
+    "rule": "精确等值",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "costFileType",
+    "rule": "精确等值，SW_COST_FILE_TYPE",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "processStatus",
+    "rule": "精确等值，SW_PROJECT_STATUS",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "batchNo",
+    "rule": "精确等值",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "id",
+    "rule": "精确等值",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "batchId",
+    "rule": "精确等值",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "pageOffset",
+    "rule": "1-based 页码，<1 归 1",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "pageSize",
+    "rule": "缺省/＜1→20，＞100→100",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "sortName",
+    "rule": "反射字段名白名单，默认 create_time DESC",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "sortOrder",
+    "rule": "asc/desc 大小写不敏感",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-05",
+    "field": "beginNum",
+    "rule": "@JsonIgnore，JSON 绑定不可",
+    "sids": [
+     "m01-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-06",
+    "field": "（无业务字段）",
+    "rule": "方法签名无参",
+    "sids": [
+     "m01-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-07",
+    "field": "projectId",
+    "rule": "必填，query 通道，三段校验",
+    "sids": [
+     "m01-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-08",
+    "field": "（无业务字段）",
+    "rule": "前端固定上送 {}",
+    "sids": [
+     "m01-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m01-09",
+    "field": "id",
+    "rule": "必填（空 id 幂等直接返回）",
+    "sids": [
+     "m01-s10"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m01-s01",
+   "name": "批量导入受理与参数校验",
+   "api_id": "API-m01-01",
+   "apis": [
+    "API-m01-01"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "files",
+    "remark"
+   ],
+   "data": "脚本自建的 1 个 xlsx 文件、1 个 txt 文件与 100/101 字说明文本（隔离前缀 ITEST_M01，非库内既有数据）",
+   "expect_note": "受理腿核包络字段与批次落库 1 行；异常腿核 code=\"1\" 且 msg 逐字",
+   "cover": "单接口｜1个xlsx／txt／空文件列表＋说明100字与101字→批量导入受理与校验→受理返回batchId且批次落库、非法与超长返回对应失败文案",
+   "precondition": "库内无 ITEST_M01 前缀批次残留（按隔离前缀清理）；测试文件由脚本自建",
+   "request": "POST /submission/batchImport.do（multipart）files=ITEST_M01_110kV工程结算书.xlsx，remark=接口测试批量导入",
+   "params": [
+    {
+     "param": "files",
+     "value": "[ITEST_M01_110kV工程结算书.xlsx]",
+     "derive": "契约扩展名白名单 xlsx（9 种之一）"
+    },
+    {
+     "param": "remark",
+     "value": "100 字说明串",
+     "derive": "DDL remark varchar(100) 上界边界"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/batchImport.do 上传 1 个 xlsx",
+     "expect": "code=\"0\"，data.acceptedFiles=1，data.status=RUNNING，data.batchId 非空，data.batchNo 为 20 位数字串（yyyyMMddHHmmss＋6 位随机），data.message=已受理 1 个文件，正在后台解析"
+    },
+    {
+     "no": 2,
+     "action": "按返回 batchId 查库",
+     "expect": "t_sw_import_batch 新增 1 行：id=batchId、import_type=BATCH、status 在 RUNNING/SUCCESS/PARTIAL/FAILED 枚举内"
+    },
+    {
+     "no": 3,
+     "action": "上传 1 个 txt 文件",
+     "expect": "code=\"1\" 且 msg=不支持的文件格式: ITEST_M01_note.txt"
+    },
+    {
+     "no": 4,
+     "action": "上传空文件列表",
+     "expect": "code=\"1\" 且 msg=请选择要导入的送审资料"
+    },
+    {
+     "no": 5,
+     "action": "上传 1 个 xlsx＋remark 取 101 字",
+     "expect": "code=\"1\" 且 msg=导入说明长度不能超过 100"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s01-c1",
+     "kind": "正常",
+     "params": {
+      "files": "[ITEST_M01_110kV工程结算书.xlsx]",
+      "remark": "接口测试批量导入"
+     },
+     "expect": "code=\"0\"，data.acceptedFiles=1、data.status=RUNNING、data.batchNo 长度=20、data.message=已受理 1 个文件，正在后台解析，且 t_sw_import_batch 落库 1 行 import_type=BATCH"
+    },
+    {
+     "no": "m01-s01-c2",
+     "kind": "正常",
+     "params": {
+      "files": "[ITEST_M01_110kV工程结算书.xlsx]",
+      "remark": "100 字说明串（『测』字重复 100 次）"
+     },
+     "expect": "code=\"0\" 且 data.acceptedFiles=1（DDL remark varchar(100) 上界通过），t_sw_import_batch.remark 长度=100"
+    },
+    {
+     "no": "m01-s01-c3",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "files": "[ITEST_M01_note.txt]"
+     },
+     "expect": "code=\"1\" 且 msg=不支持的文件格式: ITEST_M01_note.txt（txt 在白名单 9 种扩展名之外），t_sw_import_batch 行数与调用前一致"
+    },
+    {
+     "no": "m01-s01-c4",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "files": "空数组（不带任何文件部分）"
+     },
+     "expect": "code=\"1\" 且 msg=请选择要导入的送审资料，t_sw_import_batch 行数与调用前一致"
+    },
+    {
+     "no": "m01-s01-c5",
+     "kind": "异常",
+     "violate": "超长",
+     "params": {
+      "files": "[ITEST_M01_110kV工程结算书.xlsx]",
+      "remark": "101 字说明串（『测』字重复 101 次）"
+     },
+     "expect": "code=\"1\" 且 msg=导入说明长度不能超过 100，t_sw_import_batch 行数与调用前一致"
+    }
+   ],
+   "restore": "按本轮返回的 batchId 物理删除自建行：先 t_sw_project_file（按该批次工程行的 project_id）→ t_sw_project（batch_id=b）→ t_sw_import_batch（id=b）；失败腿无落库无需还原",
+   "note": "单文件 200MB／总量 2GB／500 工程三项上限边界豁免注因见 coverage.param（test-m01-02）；受理后异步解析结果不作本场景必测断言，受理层＋落库即止（人件口径「对不上的都报错不影响对得上的」由 s05 明细腿承载）"
+  },
+  {
+   "sid": "m01-s02",
+   "name": "单工程导入受理与参数校验",
+   "api_id": "API-m01-02",
+   "apis": [
+    "API-m01-02"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "files",
+    "projectName"
+   ],
+   "data": "文件名含『110kV』与『结算』关键字的单文件、不同父目录的两文件、201 字工程名（隔离前缀 ITEST_M01，脚本自建）",
+   "expect_note": "正向腿核建档包络与工程/批次落库；异常腿核拒绝文案逐字",
+   "cover": "单接口｜单文件新建／201字工程名／多父目录两文件→单工程导入→新建PENDING工程且提取110kV，超长与多工程返回拒绝文案",
+   "precondition": "库内无 ITEST_M01 前缀工程与批次残留；测试文件由脚本自建",
+   "request": "POST /submission/singleImport.do（multipart）files=ITEST_M01_110kV测试工程结算书.xlsx，projectName 留空",
+   "params": [
+    {
+     "param": "files",
+     "value": "[ITEST_M01_110kV测试工程结算书.xlsx]",
+     "derive": "契约白名单 xlsx，文件名带电压与结算关键字（BR-001/BR-006）"
+    },
+    {
+     "param": "projectName",
+     "value": "留空（按 BR-005 由文件名推导）",
+     "derive": "契约可空，空时取去扩展名文件名主干"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/singleImport.do 上传 1 个文件（不带路径）",
+     "expect": "code=\"0\"，data.projectId 非空，data.projectName=文件名去扩展名，data.voltageLevel=110kV，data.duplicated=false，data.excludedFiles 为空数组，data.costFileType=null，data.batchId 非空"
+    },
+    {
+     "no": 2,
+     "action": "查库",
+     "expect": "t_sw_project 新增 1 行 process_status=PENDING 且 project_name=data.projectName；t_sw_import_batch 新增 1 行 import_type=SINGLE、status=SUCCESS（同步完成无需轮询）"
+    },
+    {
+     "no": 3,
+     "action": "projectName 取 201 字",
+     "expect": "code=\"1\" 且 msg=工程名称长度不能超过 200"
+    },
+    {
+     "no": 4,
+     "action": "上传 2 个不同父目录文件",
+     "expect": "code=\"1\" 且 msg=多个工程请使用『批量导入』"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s02-c1",
+     "kind": "正常",
+     "params": {
+      "files": "[ITEST_M01_110kV测试工程结算书.xlsx]",
+      "projectName": "留空"
+     },
+     "expect": "code=\"0\"，data.projectId 非空、data.projectName=文件名主干（BR-005）、data.voltageLevel=110kV（BR-006）、data.duplicated=false、data.excludedFiles 为空数组、data.costFileType=null，且落库 PENDING 工程 1 行＋SINGLE 批次 1 行 status=SUCCESS"
+    },
+    {
+     "no": "m01-s02-c2",
+     "kind": "异常",
+     "violate": "超长",
+     "params": {
+      "files": "[ITEST_M01_110kV测试工程结算书.xlsx]",
+      "projectName": "201 字工程名串（『工』字重复 201 次）"
+     },
+     "expect": "code=\"1\" 且 msg=工程名称长度不能超过 200，t_sw_project 行数与调用前一致"
+    },
+    {
+     "no": "m01-s02-c3",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "files": "[ITEST_M01_甲/x1.xlsx, ITEST_M01_乙/x2.xlsx]（父目录不一致）"
+     },
+     "expect": "code=\"1\" 且 msg=多个工程请使用『批量导入』（单工程导入只允许同一最小层级），t_sw_project 行数与调用前一致"
+    }
+   ],
+   "restore": "按本轮返回 projectId/batchId 删除自建行（t_sw_project_file 按 project_id → t_sw_project → t_sw_import_batch）",
+   "note": "类 Javadoc 声称「未识别出任何可处理文件→拒绝」但方法体无该分支（契约以代码为准），故不设该腿；本场景文件均按白名单合法扩展名构造"
+  },
+  {
+   "sid": "m01-s03",
+   "name": "同名工程重复导入新建（BR-007）",
+   "api_id": "API-m01-02",
+   "apis": [
+    "API-m01-02"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "projectName"
+   ],
+   "data": "已存在同名工程 ITEST_M01_同名复用工程（本场景前置经单工程导入建档）",
+   "expect_note": "核重复导入不覆盖既有行、新建一条并以批次区分",
+   "cover": "单接口｜同名工程再次单工程导入→重复导入→不覆盖既有工程、新建一条以批次区分，duplicated=true",
+   "precondition": "库内已存在名为 ITEST_M01_同名复用工程 的工程 1 条（本场景前置先经单工程导入建档），并备好同名上传文件",
+   "request": "POST /submission/singleImport.do（multipart）files=ITEST_M01_同名复用工程结算书.xlsx，projectName=ITEST_M01_同名复用工程",
+   "params": [
+    {
+     "param": "projectName",
+     "value": "ITEST_M01_同名复用工程（与前置工程同名）",
+     "derive": "BR-007 同名不覆盖口径"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "前置：单工程导入建档工程 ITEST_M01_同名复用工程",
+     "expect": "code=\"0\"，记录 projectId1、batchNo1"
+    },
+    {
+     "no": 2,
+     "action": "同名再次单工程导入（projectName 同名）",
+     "expect": "code=\"0\"，data.duplicated=true，data.projectId 非空且不等 projectId1，data.batchNo 不等 batchNo1"
+    },
+    {
+     "no": 3,
+     "action": "查库",
+     "expect": "t_sw_project 中该名称共 2 行、batch_no 互不相同；前置工程行的 project_name/file_count/process_status 与建档时读数一致（未被覆盖，BR-007）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s03-c1",
+     "kind": "异常",
+     "violate": "重复",
+     "params": {
+      "files": "[ITEST_M01_同名复用工程结算书.xlsx]",
+      "projectName": "ITEST_M01_同名复用工程"
+     },
+     "expect": "code=\"0\" 且 data.duplicated=true、data.projectId≠前置 projectId1，t_sw_project 该名称行数由 1 变 2 且两行 batch_no 不同（BR-007 新建一条并以导入批次区分，不修改既有行）"
+    }
+   ],
+   "restore": "删除两条同名工程的文件行（按 project_id）、工程行与其两批次行",
+   "note": "业务预期为成功新建（非拒绝），kind 记异常以标注「重复」违例来源；接口等价类异常侧由 s02 成对"
+  },
+  {
+   "sid": "m01-s04",
+   "name": "批次进度查询（含非法批次）",
+   "api_id": "API-m01-03",
+   "apis": [
+    "API-m01-03",
+    "API-m01-02"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "batchId"
+   ],
+   "data": "单工程导入自建的终态批次（同步完成、终态 SUCCESS）＋不存在批次号＋空白批次号",
+   "expect_note": "正向腿核终态进度包络与批次行一致；异常腿核两条失败文案逐字",
+   "cover": "多接口联动｜单工程导入新建批次＋不存在与空白批次号→查导入进度→终态批次percent=100且批次号一致，非法批次返失败文案",
+   "precondition": "本场景经单工程导入自建 1 个终态批次（单工程导入同步完成、批次终态 SUCCESS）；库内无 ITEST_M01 残留",
+   "request": "POST /submission/batchProgress.do?batchId={单工程导入返回 batchId}（query 通道）",
+   "params": [
+    {
+     "param": "batchId",
+     "value": "本轮单工程导入返回的 batchId",
+     "derive": "t_sw_import_batch.id（接口返回直取）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "前置：POST /submission/singleImport.do 上传 1 个 xlsx",
+     "expect": "code=\"0\"，记录 batchId/batchNo"
+    },
+    {
+     "no": 2,
+     "action": "POST /submission/batchProgress.do?batchId=本批次",
+     "expect": "code=\"0\"，data.batchNo=导入返回批次号，data.status=SUCCESS，data.percent=100，data.total=1，data.done=1，data.errorMsg 为空"
+    },
+    {
+     "no": 3,
+     "action": "batchId=ITEST_M01_NO_SUCH",
+     "expect": "code=\"1\" 且 msg=批次不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": 4,
+     "action": "batchId 取空白串",
+     "expect": "code=\"1\" 且 msg=批次ID不能为空"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s04-c1",
+     "kind": "正常",
+     "params": {
+      "batchId": "本轮单工程导入返回的 batchId"
+     },
+     "expect": "code=\"0\"，data.batchNo 与库内该批次行 batch_no 一致（SQL 基准），data.status=SUCCESS、data.percent=100、data.total=1、data.done=1、data.errorMsg 为空"
+    },
+    {
+     "no": "m01-s04-c2",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "batchId": "ITEST_M01_NO_SUCH"
+     },
+     "expect": "code=\"1\" 且 msg=批次不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": "m01-s04-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "batchId": "三个空格串"
+     },
+     "expect": "code=\"1\" 且 msg=批次ID不能为空"
+    }
+   ],
+   "restore": "本场景自建批次按 batchId 删除（t_sw_project_file → t_sw_project → t_sw_import_batch）",
+   "note": "批量导入的 RUNNING 中间态轮询节奏（2s×150）为非确定性时序，不作必测断言；本场景用同步的单工程导入批次取确定性终态"
+  },
+  {
+   "sid": "m01-s05",
+   "name": "批次明细三清单（xlsx＋bt1）",
+   "api_id": "API-m01-04",
+   "apis": [
+    "API-m01-04",
+    "API-m01-02"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "batchId"
+   ],
+   "data": "同一最小层级目录含「结算书.xlsx」＋「附件.bt1」两文件的自建批次（白名单内合法扩展名、bt1 预期进未识别清单）",
+   "expect_note": "正向腿核明细工程行与两清单直出字段；异常腿核失败文案",
+   "cover": "多接口联动｜含结算xlsx与bt1文件的批次＋不存在与空白批次号→查批次明细→工程行与未识别清单直出，非法批次返失败文案",
+   "precondition": "本场景经单工程导入自建 1 个批次：同一层级目录 ITEST_M01_明细甲 含 ITEST_M01_结算书.xlsx 与 ITEST_M01_附件.bt1 两文件",
+   "request": "POST /submission/batchDetail.do?batchId={单工程导入返回 batchId}（query 通道）",
+   "params": [
+    {
+     "param": "batchId",
+     "value": "本轮单工程导入返回的 batchId",
+     "derive": "t_sw_import_batch.id（接口返回直取）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "前置：POST /submission/singleImport.do 上传同目录两文件",
+     "expect": "code=\"0\"，data.projectName=ITEST_M01_明细甲（BR-005 取最小层级文件夹名），记录 batchId"
+    },
+    {
+     "no": 2,
+     "action": "POST /submission/batchDetail.do?batchId=本批次",
+     "expect": "code=\"0\"，data.batch.batchNo=本批次批次号，data.projects 共 1 行且 projectName=ITEST_M01_明细甲、processStatus=PENDING、fileCount=2，data.excludedFiles 为空数组（单工程导入建档阶段不做择一），data.unrecognizedFiles 含 ITEST_M01_附件.bt1"
+    },
+    {
+     "no": 3,
+     "action": "batchId=ITEST_M01_NO_SUCH",
+     "expect": "code=\"1\" 且 msg=批次不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": 4,
+     "action": "batchId 取空白串",
+     "expect": "code=\"1\" 且 msg=批次ID不能为空"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s05-c1",
+     "kind": "正常",
+     "params": {
+      "batchId": "本轮自建批次 batchId"
+     },
+     "expect": "code=\"0\"，data.batch.batchNo=库内该批次 batch_no（SQL 基准）、data.batch.status=SUCCESS，data.projects 1 行 projectName=ITEST_M01_明细甲 且 batchId=本批次、fileCount=2，data.excludedFiles 为空数组，data.unrecognizedFiles 含 ITEST_M01_附件.bt1 且其 reason 为「不支持的格式」或「未识别出文件类型」之一（契约 API-m01-04 fileTypeSource=NONE 与 fileType=OTHER 两分支）"
+    },
+    {
+     "no": "m01-s05-c2",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "batchId": "ITEST_M01_NO_SUCH"
+     },
+     "expect": "code=\"1\" 且 msg=批次不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": "m01-s05-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "batchId": "三个空格串"
+     },
+     "expect": "code=\"1\" 且 msg=批次ID不能为空"
+    }
+   ],
+   "restore": "本场景自建批次按 batchId 删除（t_sw_project_file → t_sw_project → t_sw_import_batch）",
+   "note": "bt1 文件的 reason 两分支取决于内容页读取结果（脚本造的假 bt1 无内容页可读），按契约枚举断言两值其一，不臆测单值——人件口径「对不上的都报错、不影响对得上的」：xlsx 正常建档与 bt1 进未识别清单并存"
+  },
+  {
+   "sid": "m01-s06",
+   "name": "工程列表分页查询筛选与排序",
+   "api_id": "API-m01-05",
+   "apis": [
+    "API-m01-05"
+   ],
+   "uc": "UC-003",
+   "dims": [
+    "projectName",
+    "voltageLevel",
+    "costFileType",
+    "processStatus",
+    "batchNo",
+    "id",
+    "batchId",
+    "pageOffset",
+    "pageSize",
+    "sortName",
+    "sortOrder",
+    "beginNum"
+   ],
+   "data": "自建 ITEST_M01 前缀工程 2 条（voltage_level 110kV／220kV，其中 1 条经 DB 置 cost_file_type=SETTLEMENT）＋库内既有工程数据",
+   "expect_note": "逐用例以 SQL 同条件 COUNT／行快照为独立基准与响应 items/count 两方对账",
+   "cover": "单接口｜工程名模糊／电压／类型／状态／批次／分页／排序取值→分页查询→items与count同SQL基准，非法排序字段与方向返拒绝文案",
+   "precondition": "库内存在 ITEST_M01 前缀工程 2 条（110kV 与 220kV，经单工程导入建档），其中 1 条经 DB 置 cost_file_type=SETTLEMENT（写库造数，跑后还原 NULL）",
+   "request": "POST /submission/project/load.do（JSON）{\"pageOffset\":1,\"pageSize\":20,\"projectName\":\"ITEST_M01\"}",
+   "params": [
+    {
+     "param": "projectName",
+     "value": "ITEST_M01",
+     "derive": "自建隔离前缀模糊词"
+    },
+    {
+     "param": "pageSize",
+     "value": "500",
+     "derive": "契约夹逼 ≤100 的上越界边界"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/project/load.do 空条件 {}",
+     "expect": "code=\"0\"，data.count=SQL SELECT COUNT(*) FROM t_sw_project，items 行数≤20"
+    },
+    {
+     "no": 2,
+     "action": "projectName=ITEST_M01",
+     "expect": "每行 projectName 含 ITEST_M01，data.count=SQL 同条件 COUNT"
+    },
+    {
+     "no": 3,
+     "action": "voltageLevel=110kV／processStatus=PENDING／costFileType=SETTLEMENT 逐一代入",
+     "expect": "命中行对应字段逐一相等，count 与 SQL 同条件 COUNT 一致"
+    },
+    {
+     "no": 4,
+     "action": "pageOffset=2&pageSize=1",
+     "expect": "items ≤1 行且与第 1 页行 id 不相交，count 不变"
+    },
+    {
+     "no": 5,
+     "action": "sortName=dropTable；sortOrder=up",
+     "expect": "分别 code=\"1\" 且 msg=不支持的排序字段: dropTable／排序方向仅支持 asc / desc: up"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s06-c1",
+     "kind": "正常",
+     "params": {
+      "条件": "空对象 {}"
+     },
+     "expect": "code=\"0\"，data.count=SQL 全表 COUNT(*)（独立基准），len(items)≤20（pageSize 缺省 20），items 行含 id/projectName/processStatus/batchNo/createTime 字段且 createTime 为 yyyy-MM-dd HH:mm:ss 字符串"
+    },
+    {
+     "no": "m01-s06-c2",
+     "kind": "正常",
+     "params": {
+      "projectName": "ITEST_M01"
+     },
+     "expect": "每行 projectName 含 ITEST_M01，data.count=SQL COUNT LIKE %ITEST_M01%，自建 2 条工程均在 items"
+    },
+    {
+     "no": "m01-s06-c3",
+     "kind": "正常",
+     "params": {
+      "voltageLevel": "110kV"
+     },
+     "expect": "每行 voltageLevel=110kV，data.count=SQL COUNT 同条件，自建 110kV 工程命中"
+    },
+    {
+     "no": "m01-s06-c4",
+     "kind": "正常",
+     "params": {
+      "costFileType": "SETTLEMENT"
+     },
+     "expect": "data.count=SQL COUNT cost_file_type=SETTLEMENT（独立基准），items 含 DB 造数工程"
+    },
+    {
+     "no": "m01-s06-c5",
+     "kind": "正常",
+     "params": {
+      "processStatus": "PENDING"
+     },
+     "expect": "每行 processStatus=PENDING，data.count=SQL COUNT 同条件"
+    },
+    {
+     "no": "m01-s06-c6",
+     "kind": "正常",
+     "params": {
+      "batchNo": "自建工程行的 batch_no 值"
+     },
+     "expect": "每行 batchNo 等于该值，items 行数=该批次工程数（SQL 基准）"
+    },
+    {
+     "no": "m01-s06-c7",
+     "kind": "正常",
+     "params": {
+      "id": "自建工程 id"
+     },
+     "expect": "items 恰 1 行且 id 等于入参"
+    },
+    {
+     "no": "m01-s06-c8",
+     "kind": "正常",
+     "params": {
+      "batchId": "自建工程行的 batch_id 值"
+     },
+     "expect": "data.count=SQL COUNT batch_id 同值，len(items)=count（投影不含 batchId，行数按 SQL 基准核对）"
+    },
+    {
+     "no": "m01-s06-c9",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 2,
+      "pageSize": 1
+     },
+     "expect": "len(items)≤1，第 2 页行 id 与 pageOffset=1&pageSize=1 行 id 不相交，两次 count 一致"
+    },
+    {
+     "no": "m01-s06-c10",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 1,
+      "pageSize": 500
+     },
+     "expect": "len(items)=min(SQL 全表 COUNT, 100)（pageSize>100 被夹到 100，独立基准 SQL）"
+    },
+    {
+     "no": "m01-s06-c11",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 0,
+      "pageSize": 20
+     },
+     "expect": "items 与 pageOffset=1&pageSize=20 结果逐行一致（pageOffset<1 归一为 1，契约 API-m01-05）"
+    },
+    {
+     "no": "m01-s06-c12",
+     "kind": "正常",
+     "params": {
+      "beginNum": 5,
+      "pageSize": 20
+     },
+     "expect": "items 与不传 beginNum 的第一页逐行一致（beginNum 在框架 BaseModel 上 @JsonIgnore、JSON 绑定无效，契约 API-m01-05）"
+    },
+    {
+     "no": "m01-s06-c13",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "sortName": "dropTable"
+     },
+     "expect": "code=\"1\" 且 msg=不支持的排序字段: dropTable（未命中 SwProject 反射字段白名单），data 为空"
+    },
+    {
+     "no": "m01-s06-c14",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "sortName": "createTime",
+      "sortOrder": "up"
+     },
+     "expect": "code=\"1\" 且 msg=排序方向仅支持 asc / desc: up"
+    },
+    {
+     "no": "m01-s06-c15",
+     "kind": "正常",
+     "params": {
+      "sortName": "createTime",
+      "sortOrder": "asc"
+     },
+     "expect": "items 的 createTime 非降序排列，且与 SQL ORDER BY CREATE_TIME ASC 快照前 N 行 id 序列一致（独立基准）"
+    }
+   ],
+   "restore": "还原 DB 造数：自建 SETTLEMENT 工程 cost_file_type 置回 NULL；删除 2 条自建工程的文件行、工程行与其批次行",
+   "note": "OAT 一次只变一个参数的单参数用例（筛选 7＋分页 4＋排序 3＋beginNum 1＋空条件基线 1），同一前置数据状态不拆 s 号；auth 失效腿不设计＝接口清单 §3.3-2 本仓无拦截器源码需先实测；beginNum 用 JSON 传入断言绑定无效而非直传进程内"
+  },
+  {
+   "sid": "m01-s07",
+   "name": "电压等级选项查询",
+   "api_id": "API-m01-06",
+   "apis": [
+    "API-m01-06"
+   ],
+   "uc": "无对应测试用例",
+   "dims": [
+    "请求体"
+   ],
+   "data": "自建含 110kV 与 220kV 两档电压等级的工程各 1 条（经单工程导入建档，名称带电压）",
+   "expect_note": "核电压数组包含自建两档、无重复、数值升序、格式 {数值}kV",
+   "cover": "单接口｜上送空JSON对象→查询电压选项→返回去重电压数组按数值升序，含自建110kV与220kV",
+   "precondition": "库内存在 voltage_level 为 110kV 与 220kV 的 ITEST_M01 前缀工程各 1 条（本场景前置经单工程导入自建，跑后删除）",
+   "request": "POST /submission/project/voltageOptions.do（JSON）{}",
+   "params": [
+    {
+     "param": "请求体",
+     "value": "{}",
+     "derive": "契约：方法签名无业务字段，前端仍 post 空 JSON 对象（无业务字段）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "前置：单工程导入建档 110kV 与 220kV 工程各 1 条",
+     "expect": "两次均 code=\"0\"，data.voltageLevel 分别=110kV、220kV"
+    },
+    {
+     "no": 2,
+     "action": "POST /submission/project/voltageOptions.do 上送空 JSON 对象（无业务字段）",
+     "expect": "code=\"0\"，data 为数组"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s07-c1",
+     "kind": "正常",
+     "params": {
+      "请求体": "{}"
+     },
+     "expect": "code=\"0\"，data 同时含「110kV」与「220kV」（自建两档均出现），每元素匹配 {数值}kV 格式（BR-006），无重复值，且按去掉 kV 后数值升序排列（契约 API-m01-06：CAST DECIMAL 升序）"
+    }
+   ],
+   "restore": "删除 2 条自建电压工程的文件行、工程行与其批次行",
+   "note": "空数组腿（无任何电压数据）不可构造——库内既有工程电压不可清空，去重/排序/包含关系断言不受影响；异常侧注因见 coverage.api（BR-006）"
+  },
+  {
+   "sid": "m01-s08",
+   "name": "工程列表页字典初始化（框架继承）",
+   "api_id": "API-m01-08",
+   "apis": [
+    "API-m01-08"
+   ],
+   "uc": "无对应测试用例",
+   "dims": [
+    "请求体"
+   ],
+   "data": "无数据前置的字典初始化接口（字典内容由本仓 getDics 覆盖给出）",
+   "expect_note": "核 dicItems 两组字典名与值/标签对，voltageLevel 不走本接口",
+   "cover": "单接口｜上送空JSON对象→字典初始化查询→dicItems给出造价文件三类与处理状态四类枚举，电压等级不在本接口",
+   "precondition": "登录态可用即可；本接口无库内数据前置要求（字典内容来自本仓 getDics 覆盖，不依赖数据状态）",
+   "request": "POST /submission/project/index.do（JSON）{}",
+   "params": [
+    {
+     "param": "请求体",
+     "value": "{}",
+     "derive": "前端固定 initSwProjectIndex({})（无业务字段）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/project/index.do 上送空 JSON 对象（无业务字段）",
+     "expect": "code=\"0\"，data.dicItems 为数组"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s08-c1",
+     "kind": "正常",
+     "params": {
+      "请求体": "{}"
+     },
+     "expect": "code=\"0\"，data.dicItems 含 name=costFileType 的项且其 values 含 BUDGET 概算／SETTLEMENT 结算／ESTIMATE 估算 三对 value/label（SW_COST_FILE_TYPE），含 name=processStatus 的项且其 values 含 PENDING 待处理／RUNNING 处理中／DONE 已完成／FAILED 失败 四对 value/label（SW_PROJECT_STATUS），且不存在 name=voltageLevel 的项（电压选项走独立接口 API-m01-06）"
+    }
+   ],
+   "restore": "只读接口，无写库无需还原",
+   "note": "框架继承 CRUD 本仓无源码：只断本仓 getDics 覆盖内容（SwProjectAppService.java:228-248）与前端消费键（data.dicItems[].name/values），框架外壳其余键不断言；异常侧注因见 coverage.api（BR-004）"
+  },
+  {
+   "sid": "m01-s09",
+   "name": "失败工程重新处理",
+   "api_id": "API-m01-07",
+   "apis": [
+    "API-m01-07"
+   ],
+   "uc": "无对应测试用例",
+   "dims": [
+    "projectId"
+   ],
+   "data": "自建 FAILED 且 fail_reason 非空的工程 1 条＋不存在工程 id＋空白工程 id",
+   "expect_note": "正向腿核重置三字段与不新增行；异常腿核三条失败文案逐字",
+   "cover": "单接口｜失败工程ID／不存在ID／空ID／已重置ID→重新处理→重置PENDING且进度0、fail_reason清空，非法重复返失败文案",
+   "precondition": "库内存在 process_status=FAILED 且 fail_reason 非空的 ITEST_M01 前缀工程 1 条（经单工程导入建档后 DB 置 FAILED 并写 fail_reason，跑后随场景删除）",
+   "request": "POST /submission/project/reprocess.do?projectId={自建失败工程 id}（query 通道）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "自建 FAILED 工程 id",
+     "derive": "t_sw_project.id（前置建档直取）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/project/reprocess.do?projectId=自建失败工程",
+     "expect": "code=\"0\"，data=null"
+    },
+    {
+     "no": 2,
+     "action": "查库该工程行",
+     "expect": "process_status=PENDING，process_progress=0，fail_reason 为空串（非 NULL），t_sw_project 中该 id 行数仍=1（不新增工程记录，需求册 §5 失败→待处理）"
+    },
+    {
+     "no": 3,
+     "action": "projectId=ITEST_M01_NO_SUCH",
+     "expect": "code=\"1\" 且 msg=工程不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": 4,
+     "action": "projectId 取空白串",
+     "expect": "code=\"1\" 且 msg=工程ID不能为空"
+    },
+    {
+     "no": 5,
+     "action": "对步骤 1 已重置工程再次调用",
+     "expect": "code=\"1\" 且 msg=仅失败状态可重新处理"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s09-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "自建 FAILED 工程 id"
+     },
+     "expect": "code=\"0\" 且 data=null，DB 该行 process_status=PENDING、process_progress=0、fail_reason 为空串，t_sw_project 该 id 行数仍=1"
+    },
+    {
+     "no": "m01-s09-c2",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "ITEST_M01_NO_SUCH"
+     },
+     "expect": "code=\"1\" 且 msg=工程不存在：ITEST_M01_NO_SUCH"
+    },
+    {
+     "no": "m01-s09-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "projectId": "三个空格串"
+     },
+     "expect": "code=\"1\" 且 msg=工程ID不能为空"
+    },
+    {
+     "no": "m01-s09-c4",
+     "kind": "异常",
+     "violate": "重复",
+     "params": {
+      "projectId": "c1 重置后的同一工程 id"
+     },
+     "expect": "code=\"1\" 且 msg=仅失败状态可重新处理（状态已 PENDING 非 FAILED，重复调用被拒＝幂等，契约 API-m01-07）"
+    }
+   ],
+   "restore": "删除自建工程的文件行（project_id）、工程行与其批次行；重置后的状态随工程行删除一并消失",
+   "note": "FAILED 前置用 DB 造数（UPDATE 自建行 process_status/fail_reason），只写自建行、跑后随场景删除；异步队列是否会把 PENDING 推向 RUNNING/DONE 存在时序噪声——断言在 reprocess 返回后立即执行并以状态三字段为准"
+  },
+  {
+   "sid": "m01-s10",
+   "name": "删除工程级联与幂等（框架继承）",
+   "api_id": "API-m01-09",
+   "apis": [
+    "API-m01-09"
+   ],
+   "uc": "无对应测试用例",
+   "dims": [
+    "id"
+   ],
+   "data": "自建工程 1 条（其 project_id 下挂 ≥1 行文件记录）＋重复删除同一 id＋空串 id",
+   "expect_note": "正向腿核两表行清零（级联）；重复与空 id 腿核行数无副作用",
+   "cover": "单接口｜自建工程ID／重复删除／空ID→删除工程→工程与文件行级联清零，重复与空ID无副作用",
+   "precondition": "库内存在经单工程导入自建的 ITEST_M01 前缀工程 1 条，且 t_sw_project_file 有 ≥1 行按 project_id 挂于该工程",
+   "request": "POST /submission/project/delete.do（JSON）{\"id\":\"{自建工程 id}\"}",
+   "params": [
+    {
+     "param": "id",
+     "value": "自建工程 id",
+     "derive": "t_sw_project.id（前置建档直取，前端实证 deleteSwProject({id})）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /submission/project/delete.do {id:自建工程 id}",
+     "expect": "HTTP 200 且 code=\"0\"（框架外壳，data=null，前端不消费返回体）"
+    },
+    {
+     "no": 2,
+     "action": "查库",
+     "expect": "t_sw_project 该 id 行数=0，t_sw_project_file 该 project_id 行数=0（应用层级联清理，DDL 无外键，契约 API-m01-09）"
+    },
+    {
+     "no": 3,
+     "action": "重复删除同一 id",
+     "expect": "HTTP 200，两表该工程行数仍=0（第二次影响 0 行，无副作用）"
+    },
+    {
+     "no": 4,
+     "action": "id=空串",
+     "expect": "HTTP 200，t_sw_project 总行数与调用前一致（空 id 直接返回不触发删除）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m01-s10-c1",
+     "kind": "正常",
+     "params": {
+      "id": "自建工程 id"
+     },
+     "expect": "code=\"0\"，调用后 t_sw_project 该 id 行数=0 且 t_sw_project_file 该 project_id 行数=0（删除前 SQL 快照：工程 1 行、文件≥1 行）"
+    },
+    {
+     "no": "m01-s10-c2",
+     "kind": "异常",
+     "violate": "重复",
+     "params": {
+      "id": "c1 已删除工程的同一 id"
+     },
+     "expect": "HTTP 200 且两表该工程行数仍=0（重复删除影响 0 行、无副作用，契约 API-m01-09）"
+    },
+    {
+     "no": "m01-s10-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "id": "空串"
+     },
+     "expect": "HTTP 200 且 t_sw_project 总行数与调用前一致（SQL 快照基准）、ITEST_M01 前缀工程行数不减少（空 id 幂等直接返回，无显式业务校验文案）"
+    }
+   ],
+   "restore": "自建工程为本场景正向删除对象，删除即还原；异常腿无库内变化，若有残留按 project_id 删文件行、按 id 删工程与批次行",
+   "note": "需求册用例清单未覆盖删除操作（契约 API-m01-09 备注）；框架删除外壳的失败形态本仓无源码，不设失败文案腿"
+  }
+ ]
+}
