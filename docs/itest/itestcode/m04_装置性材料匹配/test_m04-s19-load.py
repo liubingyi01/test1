@@ -146,13 +146,12 @@ def test_m04_s19_filters(api, db, ds, case_no, filters, form):
                f"接口测试设计 m04-s19-c5 预期）"
                f" → 实际 wild_rows={len(wild_rows)} 行 literal_rows={len(literal_rows)} 行 库侧对照={base_lit} 行")
     else:  # id_miss
-        db_n = query(db, "SELECT COUNT(*) AS n FROM t_sw_material_price_ref WHERE id=%s",
-                     (body_req["id"],), intent="m04 主键无命中行数（独立基准）")[0]["n"]
-        expect(db_n == EXPECT_NO_HIT,
-               "m04-s19-c6：库侧同条件读数基准＝该主键无行"
-               "（接口测试设计 m04-s19-c6：count=0）"
-               f" → 实际库侧={db_n}")
-        expect(data.get("count") == db_n and items == [],
+        db_n = ds.count_price("id=%s", (body_req["id"],))   # 独立基准：库侧同主键条件现取
+        expect(data.get("count") == db_n == EXPECT_NO_HIT,
+               "m04-s19-c6：data.count=0 双侧比对（独立基准＝库侧同主键行数 ds.count_price('id=%s')；"
+               "设计侧对照＝接口测试设计 m04-s19-c6）"
+               f" → 实际 API count={data.get('count')} 库侧={db_n}")
+        expect(items == [],
                "m04-s19-c6：主键无命中同属查无非错误，items=[]＋data.count=0"
                "（SwMaterialPriceRef_SqlMap.xml:64-66；接口测试设计 m04-s19-c6 预期）"
-               f" → 实际 count={data.get('count')} items={len(items)} 行")
+               f" → 实际 items={len(items)} 行")
