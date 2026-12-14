@@ -1,0 +1,33 @@
+# .multica/environments.toml —— 被测服务托管载体
+# 由 itest_env_run.py 起停；口径正本＝skill `bwitest-orchestrate` §6.4。
+# 本文件不得含任何密钥：凭据从仓库外 0600 文件读取（见 docs/itest/测试文档/全局数据.md）。
+
+[environments.test1]
+label = "test1 被测系统"
+start = """
+ENVF="${ITEST_ENV_FILE:-$HOME/.config/itest/test1.env}"
+if [ ! -f "$ENVF" ]; then
+  echo "[itest] 缺少凭据文件 $ENVF（应为 0600）" >&2
+  exit 9
+fi
+set -a
+. "$ENVF"
+set +a
+JAR="${ITEST_JAR_CACHE:-$HOME/.cache/itest-build}/${ITEST_BUILD_SHA}.jar"
+if [ ! -f "$JAR" ]; then
+  echo "[itest] 缺少构建产物 $JAR；先跑 itest_env_run.py --build --module test" >&2
+  exit 9
+fi
+exec java -Xms256m -Xmx1024m -jar "$JAR" --server.port=$MULTICA_PORT \
+  --spring.datasource.url="$ITEST_DB_URL" \
+  --spring.datasource.username="$ITEST_DB_USER" \
+  --spring.datasource.password="$ITEST_DB_PASSWORD"
+"""
+ready = "http://localhost:$MULTICA_PORT/"
+ttl = "30m"
+
+# 应用依赖 Redis：wrapper 用 --env test1 --env test1-redis 一并起停
+[environments.test1-redis]
+start = "exec redis-server --port $MULTICA_PORT --save '' --appendonly no"
+url = ""
+ttl = "30m"
