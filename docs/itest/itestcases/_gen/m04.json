@@ -1,0 +1,3019 @@
+{
+ "module": {
+  "id": "m04",
+  "name": "装置性材料匹配"
+ },
+ "overview": {
+  "scope": "m04 装置性材料匹配全部 20 个接口（API-m04-01~API-m04-20，后端包 com.bw.test.material）",
+  "notes": "契约基线＝开发库 commit 5e0fb579a1bece1d1638d5705c8ff75cc159e681（上游两 md 首部钉板）。本轮输入缺口：docs/itest/测试文档/md/测试策略/ 目录不在盘（上游未转换）＝本模块无可用测试策略页签，闸口②策略对账按输入缺口 FAIL，策略检查表如实「未登记」；member 三条口径（docs/itest/测试文档/测试策略.md，147 字节 3 行人工登记）已作为规则参考写入相关场景 notes，未据此虚构用例编号。库内缺 docs/itest/itestcases/_gen/_bug.py（pytest 骨架未初始化，docs/itest/测试文档/全局数据.md 环境登记表缺失＝init 无法清空 need_fill）＝本轮缺陷未能以库内登记器落 docs/itest/bug/，缺口已在交付评论留痕。",
+  "req_basis": "开发库 docs/requirements/LARI-5/04-装置性材料匹配.md（UC-001/UC-002 与 §6 BR-001~BR-009，@ 基线 5e0fb57）",
+  "strategy_tab": {
+   "path": "docs/itest/测试文档/md/测试策略/（目录不在盘＝上游未转换，无 m04 页签）",
+   "note": "无可用策略页签；member 人工口径 3 行见 docs/itest/测试文档/测试策略.md（结算优先／定额编码精确一致／PDF-Excel-Word-BT1 100MB 对不上报错不影响对得上），未按策略用例编号设计"
+  },
+  "main_tables": "t_sw_material_item（装置性材料明细与匹配结果）、t_sw_material_price_ref（设备材料价格库只读映射）",
+  "baseline_commit": "5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§m04 第 79-103 行）＋docs/itest/上游材料/字段级参数契约表.md（§m04 第 671-993 行）",
+  "req_label": "开发库 docs/requirements/LARI-5/04（UC-001/UC-002＋§6 BR-001~BR-009）",
+  "req_items": [
+   {
+    "uc": "UC-001",
+    "name": "识别工程装置性材料（表三甲/表三乙→带数量与单价的材料行）",
+    "sids": [
+     "m04-s01",
+     "m04-s02",
+     "m04-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-002",
+    "name": "匹配材料标准价格（标准单价/合价/价差，或标为未匹配）",
+    "sids": [
+     "m04-s04",
+     "m04-s11",
+     "m04-s12",
+     "m04-s14",
+     "m04-s15",
+     "m04-s16"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-001",
+    "name": "识别范围＝表三甲＋表三乙，其他表格不参与",
+    "sids": [
+     "m04-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-002",
+    "name": "四列任一有值即算装置性材料（非空且非零）",
+    "sids": [
+     "m04-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-003",
+    "name": "单价取数优先级＝配件单价→未计价材料单价",
+    "sids": [
+     "m04-s09"
+    ],
+    "reason": "未覆盖：取数优先级发生在 run.do 引擎内部落库值上，本模块仅在 m04-s09 以 unitPrice 列值侧证单价口径，四列原始输入由 m02 提取面（t_sw_quota_item）决定，m04 无入参可控"
+   },
+   {
+    "uc": "BR-004",
+    "name": "合价取数与单价对应，合价缺失置空标注、不补算",
+    "sids": [
+     "m04-s11"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-005",
+    "name": "材料名称三级模糊匹配，三级不全降级二级并标注",
+    "sids": [
+     "m04-s12",
+     "m04-s16"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-006",
+    "name": "标准合价＝标准单价×数量；单位不一致不换算、标注并置空价差",
+    "sids": [
+     "m04-s14",
+     "m04-s15"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-007",
+    "name": "价差百分比＝（工程合价−标准合价）/工程合价×100",
+    "sids": [
+     "m04-s15"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-008",
+    "name": "未匹配留痕不估价、不用同类价格替代",
+    "sids": [
+     "m04-s14"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-009",
+    "name": "两库只读引用，本系统不向两库写入",
+    "sids": [
+     "m04-s07",
+     "m04-s08",
+     "m04-s04"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m04-01",
+   "name": "材料明细新增（只读拒绝）",
+   "method": "POST",
+   "path": "/material/add.do",
+   "envelope": "{code,msg,data}；成功 code=\"0\"；失败 code=\"1\" 且 HTTP 仍 200（BwResult 包络，§〇 全仓口径）",
+   "auth": "header bwTicket 登录态；无接口级权限注解",
+   "caller": "未证实（web/src/api/material.js 与 web/src/views/material/** 全量检索无该路径）",
+   "evidence": "SwMaterialItemController.java:153-155（readOnlyRejected() 文案原文）",
+   "desc": "框架新增入口被覆盖为只读拒绝，入参被方法体忽略",
+   "resp_fields": "data=null（恒定失败态）",
+   "err_impl": "code=\"1\" + msg=「材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除」逐字（SwMaterialItemController.java:154）",
+   "code_note": "以代码为准；成功分支代码路径不可达",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填（@RequestBody 未标 required=false→空 body=HTTP 400）；入参被方法体忽略、不参与校验",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "材料明细实体报文",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"materialName\":\"光缆接续盒\"}",
+     "err": "空 body→HTTP 400（框架请求编码层）",
+     "effect": "无（不落库）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-02",
+   "name": "材料明细保存（只读拒绝）",
+   "method": "POST",
+   "path": "/material/save.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态",
+   "caller": "未证实（同 API-m04-01 检索口径）",
+   "evidence": "SwMaterialItemController.java:153-155（同一 readOnlyRejected()）",
+   "desc": "框架保存入口覆盖为只读拒绝",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-01",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "材料明细实体报文",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"x1\",\"materialName\":\"光缆接续盒\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（不落库、不改行）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-03",
+   "name": "材料明细删除（只读拒绝）",
+   "method": "POST",
+   "path": "/material/delete.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态",
+   "caller": "未证实（同 API-m04-01 检索口径）",
+   "evidence": "SwMaterialItemController.java:153-155",
+   "desc": "框架删除入口覆盖为只读拒绝，不校验 id、不删行",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-01",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填；id 不被读取",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "待删明细标识",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"<已存在明细id>\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（不删行）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-04",
+   "name": "材料明细批量删除（只读拒绝）",
+   "method": "POST",
+   "path": "/material/deleteBatch.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态",
+   "caller": "未证实（同 API-m04-01 检索口径）",
+   "evidence": "SwMaterialItemController.java:153-155",
+   "desc": "批量删除入口覆盖为只读拒绝",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-01",
+   "code_note": "请求体类型 com.bw.core.dto.IdsReq 属框架 jar（§〇 禁猜清单）→ 内部字段名不写死",
+   "rows": [
+    {
+     "field": "request",
+     "type": "com.bw.core.dto.IdsReq",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "批量 id 集合（框架类）",
+     "req": "是",
+     "domain": "未证实（jar 不在本仓）",
+     "example": "{}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（不删行）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-05",
+   "name": "材料明细编辑初始化（只读拒绝）",
+   "method": "POST",
+   "path": "/material/edit.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态",
+   "caller": "未证实（同 API-m04-01 检索口径）",
+   "evidence": "SwMaterialItemController.java:153-155",
+   "desc": "框架 edit 回显＋字典被替换为只读拒绝（不再有 data.item/data.dicItems）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-01",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "编辑初始化入参",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"x1\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-06",
+   "name": "材料明细更新（只读拒绝）",
+   "method": "POST",
+   "path": "/material/update.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态",
+   "caller": "未证实（同 API-m04-01 检索口径）",
+   "evidence": "SwMaterialItemController.java:153-155",
+   "desc": "框架更新入口覆盖为只读拒绝",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-01",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialItemController.java:153",
+     "desc": "材料明细更新报文",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"x1\",\"quantity\":9}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（不改行）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-07",
+   "name": "触发材料识别与匹配重算",
+   "method": "POST",
+   "path": "/material/run.do",
+   "envelope": "{code,msg,data}；成功 data=MaterialRunResp；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；挂 @OperateLog(code=\"swMaterialRun\", riskLevel=MID)",
+   "caller": "前端 web/src/api/material.js:18（query 通道 params，:20）",
+   "evidence": "SwMaterialItemController.java:173-185；SwMaterialAppService.java:252-349（@Transactional(rollbackFor=Exception.class) @252）",
+   "desc": "按工程重算装置性材料识别与匹配，先删后插同一事务",
+   "resp_fields": "data{projectId,identifiedCount,matchedCount,unmatchedCount,level2MatchedCount,excludedCount,status,failReason,engineerTotal}＋data.count 不适用",
+   "err_impl": "工程ID不能为空／工程不存在：{projectId}／设备材料价格库不可用，材料匹配未执行（SwMaterialAppService.java:254-260、:319-322）",
+   "code_note": "以代码为准；其它 RuntimeException 不在捕获范围（走框架统一异常处理）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填（@RequestParam，query 通道）；非空＋工程存在",
+     "source": "SwMaterialItemController.java:177；SwMaterialAppService.java:254-260",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "t_sw_project 现存 id",
+     "example": "P01",
+     "err": "空→工程ID不能为空；不存在→工程不存在：{projectId}",
+     "effect": "写库：按 project_id 先删后插 t_sw_material_item"
+    },
+    {
+     "field": "mode",
+     "type": "String",
+     "rule": "可选（required=false）；ALL（默认）/IDENTIFY/MATCH，trim+toUpperCase 大小写不敏感；null/空/其它值静默归一为 ALL",
+     "source": "SwMaterialItemController.java:178；SwMaterialAppService.java:936-945、:79-85",
+     "desc": "重算模式",
+     "req": "否",
+     "domain": "ALL/IDENTIFY/MATCH（大小写不敏感）",
+     "example": "IDENTIFY",
+     "err": "非法值不报错，归一为 ALL",
+     "effect": "IDENTIFY 不校验价格库；MATCH 沿用库中已落明细不重新识别"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-08",
+   "name": "材料明细分页查询",
+   "method": "POST",
+   "path": "/material/item/load.do",
+   "envelope": "{code,msg,data:PageResp}；行=data.items、总数=data.count；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_material；@OperateLog(code=\"swMaterialItemLoad\", riskLevel=LOW)",
+   "caller": "前端 web/src/api/material.js:42（页面 web/src/views/material/list/index.vue:46）",
+   "evidence": "SwMaterialItemController.java:208-222；SwMaterialAppService.java:365-382",
+   "desc": "按条件分页查询材料明细（VO 投影）",
+   "resp_fields": "data{items[MaterialItemVO 15 字段],count}；不含 projectId/sourceRowNo/priceRefId/stdUnit/priceDiffPct/matchLevel 与审计字段",
+   "err_impl": "不支持的排序字段: {sortName}／排序方向仅支持 asc / desc: {sortOrder}（SortParamSanitizer.java:88-94、:101-103）；其它 RuntimeException 亦转友好失败态",
+   "code_note": "以代码为准；无 pageNo（web/src/api/material.js:38 的 JSDoc 与实际不符）",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "必填（@RequestBody 未标 required=false），整体作为查询条件对象",
+     "source": "SwMaterialItemController.java:213",
+     "desc": "查询条件体",
+     "req": "是",
+     "domain": "JSON 对象",
+     "example": "{\"projectId\":\"P01\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "可选；精确匹配 t.project_id；null/空串不参与条件",
+     "source": "SwMaterialItem.java:40；SwMaterialItem_SqlMap.xml:78-80",
+     "desc": "工程ID",
+     "req": "否",
+     "domain": "任意串",
+     "example": "P01",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "sourceTable",
+     "type": "String",
+     "rule": "可选；精确匹配 t.source_table；字典 SW_QUOTA_SOURCE",
+     "source": "SwMaterialItem.java:43；SwMaterialItem_SqlMap.xml:81-83；docs/sql/02-dict.sql:81-84",
+     "desc": "来源表",
+     "req": "否",
+     "domain": "TABLE_3A/TABLE_3B",
+     "example": "TABLE_3A",
+     "err": "码表外值→count=0（不参与枚举校验）",
+     "effect": "无"
+    },
+    {
+     "field": "matchStatus",
+     "type": "String",
+     "rule": "可选；精确匹配 t.match_status；字典 SW_MATERIAL_MATCH_STATUS",
+     "source": "SwMaterialItem.java:88；SwMaterialItem_SqlMap.xml:84-86；docs/sql/02-dict.sql:127-130",
+     "desc": "匹配状态",
+     "req": "否",
+     "domain": "MATCHED/UNMATCHED",
+     "example": "MATCHED",
+     "err": "码表外值→count=0",
+     "effect": "无"
+    },
+    {
+     "field": "matchLevel",
+     "type": "String",
+     "rule": "可选；精确匹配 t.match_level；字典 SW_MATCH_LEVEL（后端只产出 L3/L2）",
+     "source": "SwMaterialItem.java:91；SwMaterialItem_SqlMap.xml:87-89；ThreeLevelFuzzyMatcher.java:40、:43",
+     "desc": "匹配级别",
+     "req": "否",
+     "domain": "L3/L2/NONE",
+     "example": "L2",
+     "err": "NONE→count=0（未匹配行 match_level 为 NULL）",
+     "effect": "无"
+    },
+    {
+     "field": "quotaCode",
+     "type": "String",
+     "rule": "可选；精确匹配 t.quota_code（VARCHAR(100)）",
+     "source": "SwMaterialItem.java:49；SwMaterialItem_SqlMap.xml:96-98；docs/sql/01-ddl.sql:285",
+     "desc": "编制依据（定额编码）",
+     "req": "否",
+     "domain": "任意串 ≤100",
+     "example": "DEJ-001",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "rule": "可选；精确匹配 t.id（主键）",
+     "source": "SwMaterialItem.java:37；SwMaterialItem_SqlMap.xml:75-77",
+     "desc": "明细主键",
+     "req": "否",
+     "domain": "t_sw_material_item 现存 id",
+     "example": "<明细id>",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "materialName",
+     "type": "String",
+     "rule": "可选；like concat('%',#{materialName},'%')，未做 %／_ 转义",
+     "source": "SwMaterialItem.java:52；SwMaterialItem_SqlMap.xml:90-92",
+     "desc": "项目名称（材料名称）模糊词",
+     "req": "否",
+     "domain": "任意串",
+     "example": "光缆",
+     "err": "含 % 时按 SQL 通配符生效",
+     "effect": "无"
+    },
+    {
+     "field": "matchedName",
+     "type": "String",
+     "rule": "可选；like 模糊，未做通配符转义",
+     "source": "SwMaterialItem.java:67；SwMaterialItem_SqlMap.xml:93-95",
+     "desc": "匹配到的库名称模糊词",
+     "req": "否",
+     "domain": "任意串",
+     "example": "接续盒",
+     "err": "同上",
+     "effect": "无"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "可选；1-based 页码，>1 折算行偏移 (pageOffset-1)×pageSize，<1 归一为 1",
+     "source": "PageParamSupport.java:52-60；SwMaterialAppService.java:789-792",
+     "desc": "页码",
+     "req": "否",
+     "domain": ">=1",
+     "example": "2",
+     "err": "非法值归一，不报错",
+     "effect": "无"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "可选；缺省或 <1→20；>100 夹到 100",
+     "source": "SwMaterialAppService.java:781-788、:136、:139",
+     "desc": "每页条数",
+     "req": "否",
+     "domain": "1~100（钳制后）",
+     "example": "10",
+     "err": "越界钳制，不报错",
+     "effect": "无"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "可选；白名单＝实体及父类 camelCase 字段名，命中改写 t.UPPER_SNAKE；不在白名单→拒绝且不透传 Mapper",
+     "source": "SortParamSanitizer.java:84-107；SwMaterialItemController.java:216",
+     "desc": "排序字段",
+     "req": "否",
+     "domain": "SwMaterialItem 字段名（camelCase）",
+     "example": "unitPrice",
+     "err": "不支持的排序字段: {sortName}",
+     "effect": "无"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "可选；仅 asc/desc（大小写不敏感，统一小写）",
+     "source": "SortParamSanitizer.java:88-94",
+     "desc": "排序方向",
+     "req": "否",
+     "domain": "asc/desc",
+     "example": "desc",
+     "err": "排序方向仅支持 asc / desc: {sortOrder}",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-09",
+   "name": "材料明细页字典初始化",
+   "method": "POST",
+   "path": "/material/item/index.do",
+   "envelope": "{code,msg,data}；成功 data.dicItems 含 matchStatus 与 sourceTable 两组",
+   "auth": "header bwTicket 登录态；无 @OperateLog",
+   "caller": "前端 web/src/api/material.js:30",
+   "evidence": "SwMaterialItemController.java:234-238（super.index）；SwMaterialAppService.java:217-227（getDics）",
+   "desc": "明细页字典初始化",
+   "resp_fields": "data.dicItems{matchStatus[],sourceTable[]}",
+   "err_impl": "本仓无失败分支（框架 ExtendController#index，§〇 禁猜清单）",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialItem",
+     "rule": "可空（@RequestBody(required=false)）；内容不影响字典结果",
+     "source": "SwMaterialItemController.java:236",
+     "desc": "占位入参",
+     "req": "否",
+     "domain": "JSON 对象或空",
+     "example": "{}",
+     "err": "非法 JSON→HTTP 400（框架请求编码层）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-10",
+   "name": "未匹配材料清单查询",
+   "method": "POST",
+   "path": "/material/item/unmatched.do",
+   "envelope": "{code,msg,data}；成功 data=List<MaterialUnmatchedVO>，无数据为 []（非 null）",
+   "auth": "header bwTicket 登录态；无 @OperateLog",
+   "caller": "前端 web/src/api/material.js:54（query 通道）",
+   "evidence": "SwMaterialItemController.java:252-257；SwMaterialAppService.java:426-433",
+   "desc": "仅返回 match_status=UNMATCHED 行（BR-008 留痕不估价）",
+   "resp_fields": "data[]{materialName,unit,quantity,reason,dataIssue}",
+   "err_impl": "code=\"1\" 唯一文案＝工程ID不能为空（SwMaterialAppService.java:426-428）",
+   "code_note": "以代码为准；无「工程存在」校验，工程不存在返回 []",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填（query 通道）；仅非空校验，无工程存在校验",
+     "source": "SwMaterialItemController.java:252；SwMaterialAppService.java:426-428",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "P01",
+     "err": "null/trim 后空串→工程ID不能为空",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-11",
+   "name": "材料匹配汇总统计",
+   "method": "POST",
+   "path": "/material/summary.do",
+   "envelope": "{code,msg,data:MaterialSummaryVO}",
+   "auth": "header bwTicket 登录态；无 @OperateLog",
+   "caller": "前端 web/src/api/material.js:66（query 通道）",
+   "evidence": "SwMaterialItemController.java:269-276；SwMaterialAppService.java:457-471",
+   "desc": "按工程统计明细行数与金额",
+   "resp_fields": "data{totalRows,matchedRows,unmatchedRows,level2Rows,excludedRows,engineerTotal,stdTotal,priceDiffTotal}",
+   "err_impl": "code=\"1\" 唯一文案＝工程ID不能为空；该工程无数据时为 code=\"0\"+全 0",
+   "code_note": "以代码为准；excludedRows 恒为 0（SwMaterialAppService.java:466）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填（query 通道）；仅非空校验；无数值范围校验",
+     "source": "SwMaterialItemController.java:270；SwMaterialAppService.java:458-460",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "P01",
+     "err": "null/trim 后空串→工程ID不能为空",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-12",
+   "name": "材料候选价格查看",
+   "method": "POST",
+   "path": "/material/item/candidates.do",
+   "envelope": "{code,msg,data:List<MaterialCandidateVO>}；无候选为 []（非 null）",
+   "auth": "header bwTicket 登录态；无 @OperateLog",
+   "caller": "前端 web/src/api/material.js:78（query 通道）",
+   "evidence": "SwMaterialItemController.java:287-294；SwMaterialAppService.java:484-515",
+   "desc": "按已匹配价格库记录的大类/小类回查同口径候选并标 selected",
+   "resp_fields": "data[]{priceRefId,materialCode,matchedName,specModel,unit,stdPrice,selected}",
+   "err_impl": "code=\"1\" 唯一文案＝材料明细ID不能为空；三种「查无」情形均 code=\"0\"+data=[]",
+   "code_note": "以代码为准；候选取数无 LIMIT（不分页）",
+   "rows": [
+    {
+     "field": "itemId",
+     "type": "String",
+     "rule": "必填（query 通道）；仅非空校验；明细不存在/priceRefId 为空/价格库行已删除→不报错返回 []",
+     "source": "SwMaterialItemController.java:288；SwMaterialAppService.java:485-497",
+     "desc": "材料明细ID",
+     "req": "是",
+     "domain": "t_sw_material_item 现存 id",
+     "example": "<明细id>",
+     "err": "null/trim 后空串→材料明细ID不能为空",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-13",
+   "name": "价格库新增（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/add.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（web/src/api/material.js 与 web/src/views/material/price/** 全量检索无该路径）",
+   "evidence": "SwMaterialPriceRefController.java:75-79、:146-148",
+   "desc": "框架新增入口覆盖为只读拒绝（BR-009 本系统不向两库写入）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + msg=「设备材料价格库为只读引用，本系统不向两库写入」逐字（SwMaterialPriceRefController.java:147）",
+   "code_note": "以代码为准；事务层 UnsupportedOperationException 经 HTTP 不可达，不产生 500",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填（@RequestBody 未标 required=false→空 body=HTTP 400）；入参被方法体忽略",
+     "source": "SwMaterialPriceRefController.java:77、:78",
+     "desc": "价格库实体（15 声明字段均不被读取）",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"materialCode\":\"CL-001\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（不写两库）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-14",
+   "name": "价格库保存（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/save.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（同 API-m04-13 检索口径）",
+   "evidence": "SwMaterialPriceRefController.java:87-91",
+   "desc": "框架保存入口覆盖为只读拒绝（BR-009）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-13",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialPriceRefController.java:89、:90",
+     "desc": "mainModel 价格库实体",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"materialCode\":\"CL-001\",\"stdPrice\":12.5}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-15",
+   "name": "价格库删除（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/delete.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（同 API-m04-13 检索口径）",
+   "evidence": "SwMaterialPriceRefController.java:99-103",
+   "desc": "框架删除入口覆盖为只读拒绝，不校验 id（BR-009）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-13",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填；id 不被读取、不会删除任何价格库行",
+     "source": "SwMaterialPriceRefController.java:101、:102",
+     "desc": "待删价格行标识",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"<价格库id>\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-16",
+   "name": "价格库批量删除（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/deleteBatch.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（同 API-m04-13 检索口径）",
+   "evidence": "SwMaterialPriceRefController.java:111-115",
+   "desc": "批量删除入口覆盖为只读拒绝（BR-009）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-13",
+   "code_note": "IdsReq 属框架 jar（§〇 禁猜清单），字段名不写死",
+   "rows": [
+    {
+     "field": "request",
+     "type": "com.bw.core.dto.IdsReq",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialPriceRefController.java:113、:114",
+     "desc": "批量 id 集合（框架类）",
+     "req": "是",
+     "domain": "未证实（jar 不在本仓）",
+     "example": "{}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-17",
+   "name": "价格库编辑初始化（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/edit.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200；不再有框架 data.item/data.dicItems",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（同 API-m04-13 检索口径）",
+   "evidence": "SwMaterialPriceRefController.java:123-127",
+   "desc": "框架 edit 回显改为只读拒绝（BR-009）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-13",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialPriceRefController.java:125、:126",
+     "desc": "编辑初始化入参",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"<价格库id>\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-18",
+   "name": "价格库更新（只读拒绝）",
+   "method": "POST",
+   "path": "/material/price/update.do",
+   "envelope": "{code,msg,data}；失败 code=\"1\" + HTTP 200",
+   "auth": "header bwTicket 登录态；菜单 sw_price",
+   "caller": "未证实（同 API-m04-13 检索口径）",
+   "evidence": "SwMaterialPriceRefController.java:135-139",
+   "desc": "框架更新入口覆盖为只读拒绝，无落库（BR-009）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\" + 固定文案同 API-m04-13",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填；入参被方法体忽略",
+     "source": "SwMaterialPriceRefController.java:137、:138",
+     "desc": "价格库更新报文",
+     "req": "是",
+     "domain": "任意合法 JSON 对象",
+     "example": "{\"id\":\"<价格库id>\",\"stdPrice\":9.9}",
+     "err": "空 body→HTTP 400",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-19",
+   "name": "价格库分页查询（只读）",
+   "method": "POST",
+   "path": "/material/price/load.do",
+   "envelope": "{code,msg,data:PageResp}；行=data.items、总数=data.count（同一 SELECT_PARAMETER 条件段）",
+   "auth": "header bwTicket 登录态；菜单 sw_price；@OperateLog(code=\"swMaterialPriceLoad\", riskLevel=LOW)",
+   "caller": "前端 web/src/api/material.js:101（页面 web/src/views/material/price/index.vue:24）",
+   "evidence": "SwMaterialPriceRefController.java:164-178；SwMaterialAppService.java:397-414",
+   "desc": "价格库只读分页查询，默认序 t.category_l1, category_l2, spec_model, id",
+   "resp_fields": "data{items[MaterialPriceVO 7 字段],count}；不含 materialCode/priceType/sourceLib/syncTime 与审计字段",
+   "err_impl": "不支持的排序字段: {sortName}／排序方向仅支持 asc / desc: {sortOrder}；本接口不做价格库可用性判定，空库返回 code=\"0\"+items=[]+count=0",
+   "code_note": "以代码为准；无 pageNo（web/src/api/material.js:97 JSDoc 与实际不符）",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "必填（@RequestBody 未标 required=false；javadoc「可为 null」与注解不符）",
+     "source": "SwMaterialPriceRefController.java:169；SwMaterialAppService.java:398",
+     "desc": "查询条件体",
+     "req": "是",
+     "domain": "JSON 对象",
+     "example": "{\"categoryL1\":\"光缆\"}",
+     "err": "空 body→HTTP 400",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "rule": "可选；精确匹配 t.id",
+     "source": "SwMaterialPriceRef.java:34；SwMaterialPriceRef_SqlMap.xml:64-66",
+     "desc": "价格行主键",
+     "req": "否",
+     "domain": "t_sw_material_price_ref 现存 id",
+     "example": "<价格库id>",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "materialCode",
+     "type": "String",
+     "rule": "可选；精确匹配 t.material_code（唯一键 uk_material_code）",
+     "source": "SwMaterialPriceRef.java:37；SwMaterialPriceRef_SqlMap.xml:67-69；docs/sql/01-ddl.sql:251、:266",
+     "desc": "材料编码",
+     "req": "否",
+     "domain": "任意串 ≤100",
+     "example": "CL-0001",
+     "err": "无",
+     "effect": "无（响应不回显该字段）"
+    },
+    {
+     "field": "categoryL1",
+     "type": "String",
+     "rule": "可选；精确匹配 t.category_l1（文本输入无字典）",
+     "source": "SwMaterialPriceRef.java:40；SwMaterialPriceRef_SqlMap.xml:70-72；web/src/views/material/price/custom.js:13",
+     "desc": "大类",
+     "req": "否",
+     "domain": "任意串 ≤100",
+     "example": "光缆附件",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "categoryL2",
+     "type": "String",
+     "rule": "可选；精确匹配 t.category_l2（文本输入无字典）",
+     "source": "SwMaterialPriceRef.java:43；SwMaterialPriceRef_SqlMap.xml:73-75；web/src/views/material/price/custom.js:14",
+     "desc": "小类",
+     "req": "否",
+     "domain": "任意串 ≤100",
+     "example": "接续盒",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "specModel",
+     "type": "String",
+     "rule": "可选；精确匹配 t.spec_model（文本输入无字典）",
+     "source": "SwMaterialPriceRef.java:46；SwMaterialPriceRef_SqlMap.xml:76-78；web/src/views/material/price/custom.js:15",
+     "desc": "规格型号",
+     "req": "否",
+     "domain": "任意串 ≤200",
+     "example": "12芯",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "materialName",
+     "type": "String",
+     "rule": "可选；like concat('%',#{materialName},'%')，未做通配符转义",
+     "source": "SwMaterialPriceRef.java:49；SwMaterialPriceRef_SqlMap.xml:79-81；web/src/views/material/price/custom.js:16",
+     "desc": "材料全称模糊词",
+     "req": "否",
+     "domain": "任意串",
+     "example": "接续盒",
+     "err": "含 % 时按通配符生效",
+     "effect": "无"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "可选；1-based 页码，<1 归一为 1",
+     "source": "PageParamSupport.java:52-60；SwMaterialAppService.java:789-792",
+     "desc": "页码",
+     "req": "否",
+     "domain": ">=1",
+     "example": "2",
+     "err": "非法值归一",
+     "effect": "无"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "可选；缺省或 <1→20；>100 夹到 100",
+     "source": "SwMaterialAppService.java:781-788、:136、:139",
+     "desc": "每页条数",
+     "req": "否",
+     "domain": "1~100（钳制后）",
+     "example": "10",
+     "err": "越界钳制",
+     "effect": "无"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "可选；白名单＝实体及父类 camelCase 字段名；不在白名单→拒绝不透传",
+     "source": "SortParamSanitizer.java:84-107；SwMaterialPriceRefController.java:171",
+     "desc": "排序字段",
+     "req": "否",
+     "domain": "SwMaterialPriceRef 字段名",
+     "example": "stdPrice",
+     "err": "不支持的排序字段: {sortName}",
+     "effect": "无"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "可选；仅 asc/desc（大小写不敏感）",
+     "source": "SortParamSanitizer.java:88-94",
+     "desc": "排序方向",
+     "req": "否",
+     "domain": "asc/desc",
+     "example": "asc",
+     "err": "排序方向仅支持 asc / desc: {sortOrder}",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m04-20",
+   "name": "价格库页初始化",
+   "method": "POST",
+   "path": "/material/price/index.do",
+   "envelope": "{code,msg,data}；成功 data 只有键 dicItems 且为空数组",
+   "auth": "header bwTicket 登录态；菜单 sw_price；无 @OperateLog",
+   "caller": "前端 web/src/api/material.js:90（前端兜底传 {}）",
+   "evidence": "SwMaterialPriceRefController.java:190-197（不调 super.index）；SwMaterialPriceRefAppService.java:103",
+   "desc": "价格库页初始化；三个筛选字段均为文本输入故字典恒为空数组",
+   "resp_fields": "data{dicItems:[]}",
+   "err_impl": "本仓无失败分支（方法体恒定 BwResult.success）",
+   "code_note": "以代码为准",
+   "rows": [
+    {
+     "field": "request",
+     "type": "SwMaterialPriceRef",
+     "rule": "可空（@RequestBody(required=false)）；本仓完全忽略该入参",
+     "source": "SwMaterialPriceRefController.java:192；web/src/api/material.js:92",
+     "desc": "占位入参",
+     "req": "否",
+     "domain": "JSON 对象或空",
+     "example": "{}",
+     "err": "非法 JSON→HTTP 400（框架请求编码层）",
+     "effect": "无"
+    }
+   ]
+  }
+ ],
+ "db": {
+  "ddl": "docs/itest/上游材料/表结构.md（§m04 第 405-515 行，DDL 原文 docs/sql/01-ddl.sql:249-270、:280-312）",
+  "tables": [
+   {
+    "table": "t_sw_material_item",
+    "role": "装置性材料明细与匹配结果（不设业务唯一键，幂等靠按 project_id 先删后插同一事务）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程ID（清理/重算/汇总主路径）"
+     },
+     {
+      "f": "source_table",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "来源表，字典 SW_QUOTA_SOURCE"
+     },
+     {
+      "f": "source_row_no",
+      "t": "INT",
+      "req": "否",
+      "desc": "来源表行号（可追溯，VO 不投影）"
+     },
+     {
+      "f": "quota_code",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "编制依据"
+     },
+     {
+      "f": "material_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "项目名称（材料名称）"
+     },
+     {
+      "f": "unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "单位"
+     },
+     {
+      "f": "quantity",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "数量"
+     },
+     {
+      "f": "unit_price",
+      "t": "DECIMAL(18,4)",
+      "req": "否",
+      "desc": "工程单价（BR-003 取数规则）"
+     },
+     {
+      "f": "total_price",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "工程合价（BR-004 不补算）"
+     },
+     {
+      "f": "matched_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "匹配到的库名称（大类+小类+规格型号）"
+     },
+     {
+      "f": "std_unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "库中单位（单位一致性校验用）"
+     },
+     {
+      "f": "std_price",
+      "t": "DECIMAL(18,4)",
+      "req": "否",
+      "desc": "标准单价"
+     },
+     {
+      "f": "std_total_price",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "标准合价＝标准单价×数量"
+     },
+     {
+      "f": "price_diff",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "价差＝工程合价−标准合价"
+     },
+     {
+      "f": "price_diff_pct",
+      "t": "DECIMAL(10,4)",
+      "req": "否",
+      "desc": "价差百分比，保留两位小数（VO 不投影）"
+     },
+     {
+      "f": "price_ref_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "匹配到的价格库记录ID（未匹配为 NULL）"
+     },
+     {
+      "f": "match_status",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "字典 SW_MATERIAL_MATCH_STATUS"
+     },
+     {
+      "f": "match_level",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "字典 SW_MATCH_LEVEL（L3/L2/NONE）"
+     },
+     {
+      "f": "candidate_count",
+      "t": "INT",
+      "req": "否",
+      "desc": "候选条数（>1 标注存在多条候选）"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(300)",
+      "req": "否",
+      "desc": "数据标注（写入前截断 300 字符）"
+     }
+    ]
+   },
+   {
+    "table": "t_sw_material_price_ref",
+    "role": "设备材料价格库只读映射（两库接入前的本地载体，本系统不向两库写入＝BR-009）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键（t_sw_material_item.price_ref_id 指向此列）"
+     },
+     {
+      "f": "material_code",
+      "t": "VARCHAR(100)",
+      "req": "是",
+      "desc": "材料编码，UNIQUE KEY uk_material_code（造数须唯一）"
+     },
+     {
+      "f": "category_l1",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "大类，索引 idx_category_l1（二级降级取数）"
+     },
+     {
+      "f": "category_l2",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "小类，索引 idx_category_l2"
+     },
+     {
+      "f": "spec_model",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "规格型号"
+     },
+     {
+      "f": "material_name",
+      "t": "VARCHAR(500)",
+      "req": "是",
+      "desc": "材料全称＝大类+小类+规格型号展示串，索引 idx_material_name（三级匹配主路径）"
+     },
+     {
+      "f": "unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "计量单位"
+     },
+     {
+      "f": "std_price",
+      "t": "DECIMAL(18,4)",
+      "req": "否",
+      "desc": "标准单价"
+     },
+     {
+      "f": "price_type",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "价格口径，字典 SW_PRICE_TYPE（TAX_IN/TAX_EX）"
+     },
+     {
+      "f": "source_lib",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "来源库标识（无字典登记：DEVICE_PRICE/STD_MATERIAL）"
+     },
+     {
+      "f": "sync_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "同步时间"
+     }
+    ]
+   }
+  ],
+  "codes": [
+   {
+    "code": "SW_MATERIAL_MATCH_STATUS",
+    "src": "docs/sql/02-dict.sql:129-130（表结构.md §m04 字典枚举表）",
+    "use": "matchStatus 入参枚举与未匹配清单口径（MATCHED/UNMATCHED）"
+   },
+   {
+    "code": "SW_QUOTA_SOURCE",
+    "src": "docs/sql/02-dict.sql:83-84（与 m02 共用）",
+    "use": "sourceTable 入参枚举（TABLE_3A/TABLE_3B），即 BR-001 识别范围"
+   },
+   {
+    "code": "SW_MATCH_LEVEL",
+    "src": "docs/sql/02-dict.sql:143-145",
+    "use": "match_level 取值（L3 三级/L2 二级降级/NONE），后端匹配只产出 L3、L2"
+   },
+   {
+    "code": "SW_PRICE_TYPE",
+    "src": "docs/sql/02-dict.sql:136-137",
+    "use": "价格库 price_type（TAX_IN 含税/TAX_EX 不含税）；VO 不投影，只用于造数取值"
+   },
+   {
+    "code": "source_lib（无字典登记）",
+    "src": "docs/sql/01-ddl.sql:259 DDL 注释",
+    "use": "DEVICE_PRICE/STD_MATERIAL，仅造数取值，接口面不消费"
+   }
+  ],
+  "data": [
+   {
+    "face": "测试数据构建文档",
+    "path": "docs/itest/测试文档/测试数据构建.md（不在盘＝未登记；策略页签目录亦不在盘，本模块无点名项）"
+   },
+   {
+    "face": "价格库种子",
+    "path": "本轮造数走 DB 直插 t_sw_material_price_ref（material_code 隔离前缀 IT04-，跑后按前缀清理）；真实业务值缺真源＝按「若无则创建」自建并留隔离前缀"
+   },
+   {
+    "face": "明细行来源",
+    "path": "t_sw_material_item 只能由 /material/run.do 重算写入（表结构.md:457 先删后插口径），造数改为构造 t_sw_quota_item 输入后调 run.do"
+   }
+  ]
+ },
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m04-01",
+    "name": "材料明细新增（只读拒绝）",
+    "sids": [
+     "m04-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-02",
+    "name": "材料明细保存（只读拒绝）",
+    "sids": [
+     "m04-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-03",
+    "name": "材料明细删除（只读拒绝）",
+    "sids": [
+     "m04-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-04",
+    "name": "材料明细批量删除（只读拒绝）",
+    "sids": [
+     "m04-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-05",
+    "name": "材料明细编辑初始化（只读拒绝）",
+    "sids": [
+     "m04-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-06",
+    "name": "材料明细更新（只读拒绝）",
+    "sids": [
+     "m04-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-07",
+    "name": "触发材料识别与匹配重算",
+    "sids": [
+     "m04-s01",
+     "m04-s02",
+     "m04-s03",
+     "m04-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-08",
+    "name": "材料明细分页查询",
+    "sids": [
+     "m04-s09",
+     "m04-s10",
+     "m04-s11",
+     "m04-s12"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-09",
+    "name": "材料明细页字典初始化",
+    "sids": [
+     "m04-s13"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-10",
+    "name": "未匹配材料清单查询",
+    "sids": [
+     "m04-s14"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-11",
+    "name": "材料匹配汇总统计",
+    "sids": [
+     "m04-s15"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-12",
+    "name": "材料候选价格查看",
+    "sids": [
+     "m04-s16"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-13",
+    "name": "价格库新增（只读拒绝）",
+    "sids": [
+     "m04-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-14",
+    "name": "价格库保存（只读拒绝）",
+    "sids": [
+     "m04-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-15",
+    "name": "价格库删除（只读拒绝）",
+    "sids": [
+     "m04-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-16",
+    "name": "价格库批量删除（只读拒绝）",
+    "sids": [
+     "m04-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-17",
+    "name": "价格库编辑初始化（只读拒绝）",
+    "sids": [
+     "m04-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-18",
+    "name": "价格库更新（只读拒绝）",
+    "sids": [
+     "m04-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-19",
+    "name": "价格库分页查询（只读）",
+    "sids": [
+     "m04-s17",
+     "m04-s18",
+     "m04-s19"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-20",
+    "name": "价格库页初始化",
+    "sids": [
+     "m04-s20"
+    ],
+    "reason": ""
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m04-08",
+    "field": "matchLevel",
+    "rule": "字典 SW_MATCH_LEVEL 取值 NONE",
+    "sids": [
+     "m04-s12"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m04-19",
+    "field": "materialCode",
+    "rule": "精确匹配唯一键 uk_material_code",
+    "sids": [
+     "m04-s19"
+    ],
+    "reason": ""
+   }
+  ],
+  "strategy": [
+   {
+    "id": "无策略页签（docs/itest/测试文档/md/测试策略/ 不在盘）",
+    "sids": [],
+    "reason": "未覆盖：上游办公资料未转换为 md，闸口②策略对账按输入缺口 FAIL；member 三条口径（结算优先／定额编码精确一致／大文件对不上报错不影响对得上）中前两条属 m01/m02 面，第三条属 m01 导入面，本模块无接口面可对应"
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m04-s01",
+   "name": "工程全量重算识别与匹配（mode=ALL）",
+   "api_id": "API-m04-07",
+   "apis": [
+    "API-m04-07"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "projectId",
+    "mode"
+   ],
+   "data": "工程 P01：t_sw_quota_item 含表三甲 12 行、表三乙 5 行、其它来源表 3 行，其中四列（配件单价/单价-未计价材料/建筑配件单价/未计价材料单价）任一有值的行合计 17 行；t_sw_material_price_ref 预置 6 行（material_code 前缀 IT04-，其中 5 行 material_name 与明细材料名三级全等）",
+   "expect_note": "核 run.do 回执计数与库内明细行数、金额字段落库值",
+   "cover": "单接口｜projectId=P01（表三甲12行＋表三乙5行）→run.do 全量重算→identifiedCount=17 且 matched+unmatched=17",
+   "mode": "写库重算（先删后插同一事务）",
+   "precondition": "工程 P01 在 t_sw_project 存在，其 t_sw_quota_item 已按上述 12/5/3 行造好；t_sw_material_item 中 project_id=P01 行数为 0（首轮重算前基线）；价格库预置 6 行 IT04- 前缀数据",
+   "request": "POST /material/run.do?projectId=P01&mode=ALL\n（参数走 query 通道：web/src/api/material.js:20 params: data；请求体为空）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P01",
+     "derive": "表结构 t_sw_material_item.project_id＝t_sw_project 现存 id（造数登记）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL",
+     "derive": "契约取值域 ALL/IDENTIFY/MATCH（SwMaterialAppService.java:79-85 常量）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/run.do projectId=P01 mode=ALL",
+     "expect": "code=\"0\"，data.projectId=P01、data.status=SUCCESS（成功路径 status 取值 SUCCESS，SwMaterialAppService.java:88）"
+    },
+    {
+     "no": 2,
+     "action": "查库核对 t_sw_material_item WHERE project_id='P01'",
+     "expect": "行数=17（BR-001 只取表三甲/表三乙、BR-002 四列任一有值即算装置性材料），match_status 取值仅 MATCHED/UNMATCHED 两值"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s01-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "mode": "ALL"
+     },
+     "expect": "code=\"0\"、identifiedCount=17、matchedCount+unmatchedCount=identifiedCount=17、failReason=null（SwMaterialAppService.java:310-311）、engineerTotal 非 null（ALL 分支赋值，:340）"
+    },
+    {
+     "no": "m04-s01-c2",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": "",
+      "mode": "ALL"
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=工程ID不能为空（SwMaterialAppService.java:254-256），t_sw_material_item 中 project_id=P01 行数仍=17"
+    },
+    {
+     "no": "m04-s01-c3",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "P04NOTEXIST",
+      "mode": "ALL"
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=工程不存在：P04NOTEXIST（SwMaterialAppService.java:257-260），t_sw_material_item 中 project_id=P04NOTEXIST 行数=0"
+    }
+   ],
+   "restore": "DELETE FROM t_sw_material_item WHERE project_id='P01'（该表无业务唯一键，清理必须按 project_id，docs/itest/上游材料/表结构.md:499）；价格库种子 DELETE FROM t_sw_material_price_ref WHERE material_code LIKE 'IT04-%'"
+  },
+  {
+   "sid": "m04-s02",
+   "name": "重算模式分支与非法值归一",
+   "api_id": "API-m04-07",
+   "apis": [
+    "API-m04-07"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "mode"
+   ],
+   "data": "工程 P02：t_sw_quota_item 含 8 行四列任一有值行；t_sw_material_price_ref 预置 3 行（IT04- 前缀）",
+   "expect_note": "核三种 mode 取值下的回执字段差异与非法值不报错口径",
+   "cover": "单接口｜mode=IDENTIFY/小写/非法值 XYZ→run.do→IDENTIFY 时 engineerTotal=null、非法值按 ALL 重算",
+   "mode": "写库重算",
+   "precondition": "工程 P02 在 t_sw_project 存在且其 t_sw_quota_item 有 8 行可识别行；t_sw_material_item 中 project_id=P02 行数为 0；价格库有 3 行 IT04- 数据（与 m04-s01 的前置数据状态不同＝另开 s 号）",
+   "request": "POST /material/run.do?projectId=P02&mode=IDENTIFY",
+   "params": [
+    {
+     "param": "mode",
+     "value": "IDENTIFY / identify / XYZ",
+     "derive": "契约取值域＋大小写不敏感口径（SwMaterialAppService.java:936-945）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/run.do projectId=P02 mode=IDENTIFY",
+     "expect": "code=\"0\"、identifiedCount=8、engineerTotal=null（仅 ALL/MATCH 分支赋值，SwMaterialAppService.java:340）"
+    },
+    {
+     "no": 2,
+     "action": "同一工程再传 mode=XYZ",
+     "expect": "code=\"0\"、status=SUCCESS（非法 mode 不产生失败态，归一为 ALL，SwMaterialAppService.java:936-945）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s02-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P02",
+      "mode": "IDENTIFY"
+     },
+     "expect": "code=\"0\"、identifiedCount=8、engineerTotal=null、data.status=SUCCESS（IDENTIFY 不校验价格库、只识别落库，SwMaterialAppService.java:305-316）"
+    },
+    {
+     "no": "m04-s02-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P02",
+      "mode": " identify "
+     },
+     "expect": "code=\"0\"、identifiedCount=8、matchedCount+unmatchedCount=8 不成立时按 IDENTIFY 口径核（trim+toUpperCase 归一后等价 IDENTIFY，SwMaterialAppService.java:936-945）"
+    },
+    {
+     "no": "m04-s02-c3",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "P02",
+      "mode": "XYZ"
+     },
+     "expect": "code=\"0\" 且 data.status=SUCCESS、matchedCount+unmatchedCount=identifiedCount=8（非法值静默按 ALL 走全量匹配路径，不返回 code=\"1\"，SwMaterialAppService.java:936-945）"
+    }
+   ],
+   "restore": "DELETE FROM t_sw_material_item WHERE project_id='P02'；价格库种子按 material_code LIKE 'IT04-%' 清理"
+  },
+  {
+   "sid": "m04-s03",
+   "name": "重复重算幂等与无明细时 MATCH",
+   "api_id": "API-m04-07",
+   "apis": [
+    "API-m04-07",
+    "API-m04-08"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "projectId",
+    "mode"
+   ],
+   "data": "工程 P01 已完成首轮重算（明细 17 行）；工程 P03 存在但明细行数=0",
+   "expect_note": "核同一工程重复调用的行数不累积，以及库内无明细时 MATCH 的空结果",
+   "cover": "多接口联动｜projectId=P01 连跑两次 mode=ALL→run.do＋item/load.do 复核→identifiedCount 与明细 count 均=17",
+   "mode": "写库重算＋只读复核",
+   "precondition": "工程 P01 已按 m04-s01 完成首轮重算、t_sw_material_item 内 project_id=P01 行数=17；工程 P03 在 t_sw_project 存在且 project_id=P03 明细行数=0",
+   "request": "POST /material/run.do?projectId=P01&mode=ALL   （连续两次）\nPOST /material/item/load.do  body={\"projectId\":\"P01\",\"pageSize\":100}",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P01 / P03",
+     "derive": "t_sw_project 现存 id（造数登记）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL / MATCH",
+     "derive": "契约取值域；MATCH 沿用库中已落明细（SwMaterialAppService.java:279-283）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "第 1 次 POST /material/run.do projectId=P01 mode=ALL",
+     "expect": "code=\"0\"、identifiedCount=17，item/load.do projectId=P01 返回 count=17"
+    },
+    {
+     "no": 2,
+     "action": "第 2 次 POST /material/run.do projectId=P01 mode=ALL 后再查 item/load.do",
+     "expect": "identifiedCount 仍=17 且 count 仍=17（按 project_id 先删后插同一事务，行数不累积，SwMaterialAppService.java:306-309）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s03-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "mode": "ALL"
+     },
+     "expect": "两次回执 identifiedCount 与 matchedCount 逐项相等，且第 2 次后 item/load.do count=17（＝本轮识别行数，不出现 34 行累积）"
+    },
+    {
+     "no": "m04-s03-c2",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "projectId": "P03",
+      "mode": "MATCH"
+     },
+     "expect": "code=\"0\"、matchedCount=0（MATCH 不重新识别、沿用库中已落明细，SwMaterialAppService.java:279-283），item/load.do projectId=P03 返回 items=[] 且 count=0"
+    }
+   ],
+   "restore": "DELETE FROM t_sw_material_item WHERE project_id IN ('P01','P03')"
+  },
+  {
+   "sid": "m04-s04",
+   "name": "价格库无可用数据时整体回滚",
+   "api_id": "API-m04-07",
+   "apis": [
+    "API-m04-07"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "projectId",
+    "mode"
+   ],
+   "data": "工程 P04：t_sw_quota_item 含 6 行四列任一有值行；t_sw_material_price_ref 清空（0 行）",
+   "expect_note": "核失败回执文案与事务回滚后明细行数未变化",
+   "cover": "单接口｜价格库 0 行＋projectId=P04→run.do 全量重算→code=1 且 msg=设备材料价格库不可用，材料匹配未执行、明细行数=0",
+   "mode": "写库重算（预期整体回滚）",
+   "precondition": "工程 P04 存在且其 t_sw_quota_item 有 6 行可识别行；t_sw_material_price_ref 已备份后清空为 0 行（DB 造数；本场景与 m04-s01 的价格库状态相反＝另开 s 号）",
+   "request": "POST /material/run.do?projectId=P04&mode=ALL",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P04",
+     "derive": "t_sw_project 现存 id；价格库可用性判定在业务层（SwMaterialAppService.java:319-322）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "清空价格库后 POST /material/run.do projectId=P04",
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=设备材料价格库不可用，材料匹配未执行（SwMaterialAppService.java:319-322，常量 MSG_PRICE_UNAVAILABLE :112）"
+    },
+    {
+     "no": 2,
+     "action": "查库核对 t_sw_material_item WHERE project_id='P04'",
+     "expect": "行数=0（@Transactional(rollbackFor=Exception.class) 整体回滚、不落部分结果，SwMaterialAppService.java:252）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s04-c1",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "projectId": "P04",
+      "mode": "ALL"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg=设备材料价格库不可用，材料匹配未执行，且 project_id=P04 明细行数=0（回滚，SwMaterialAppService.java:252）"
+    },
+    {
+     "no": "m04-s04-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P04",
+      "mode": "ALL"
+     },
+     "expect": "恢复价格库 1 行（material_code=IT04-ONLY）后 code=\"0\"、identifiedCount=6、matchedCount+unmatchedCount=6、unmatchedCount=6（BR-008 未命中价格库标未匹配、不估价）"
+    }
+   ],
+   "restore": "先备份再清空 t_sw_material_price_ref，用例结束按备份恢复；DELETE FROM t_sw_material_item WHERE project_id='P04'"
+  },
+  {
+   "sid": "m04-s05",
+   "name": "材料明细单行写入口只读拒绝（add/save/delete）",
+   "api_id": "API-m04-01",
+   "apis": [
+    "API-m04-01",
+    "API-m04-02",
+    "API-m04-03"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "request"
+   ],
+   "data": "工程 P01 已落 17 行明细（只读探针基线，写请求均被拒绝、不改数据）",
+   "expect_note": "核三个写入口的固定拒绝文案与库内行数不变",
+   "cover": "多接口联动｜request=合法报文/空body/不存在id→add.do＋save.do＋delete.do→code=1 固定拒绝文案且明细行数仍=17",
+   "mode": "只读拒绝探针（不写库）",
+   "precondition": "工程 P01 明细行数=17（m04-s01 重算后的基线），三个写入口均只回拒绝态，场景执行前后行数须相同",
+   "request": "POST /material/add.do     body={\"materialName\":\"IT04-光缆接续盒\",\"projectId\":\"P01\",\"quantity\":2}\nPOST /material/save.do    body={\"id\":\"<明细id>\",\"materialName\":\"IT04-光缆接续盒\"}\nPOST /material/delete.do  body={\"id\":\"<明细id>\"}",
+   "params": [
+    {
+     "param": "request",
+     "value": "合法 SwMaterialItem 报文 / 空 body / 不存在 id",
+     "derive": "契约＝入参被方法体忽略不参与校验（SwMaterialItemController.java:153）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/add.do 传合法 request",
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除，data=null（SwMaterialItemController.java:153-155）"
+    },
+    {
+     "no": 2,
+     "action": "POST /material/delete.do 传已存在明细 id",
+     "expect": "同一固定文案 code=\"1\"，且 item/load.do projectId=P01 的 count 仍=17（不删行）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s05-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{\"materialName\":\"IT04-光缆接续盒\",\"projectId\":\"P01\",\"quantity\":2}"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除、data=null（SwMaterialItemController.java:153-155），t_sw_material_item 行数不变=17"
+    },
+    {
+     "no": "m04-s05-c2",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "request": ""
+     },
+     "expect": "HTTP 400（@RequestBody 未标 required=false＝框架请求编码层拒绝，契约 API-m04-02 行），且随后 item/load.do projectId=P01 的 count 仍=17"
+    },
+    {
+     "no": "m04-s05-c3",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "request": "{\"id\":\"IT04-NOT-EXIST\"}"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg 同固定文案（id 不被读取，SwMaterialItemController.java:153），count 仍=17 未删任何行"
+    }
+   ],
+   "restore": "本场景不落库；跑后核对 SELECT COUNT(*) FROM t_sw_material_item WHERE project_id='P01' 仍=17"
+  },
+  {
+   "sid": "m04-s06",
+   "name": "材料明细批量与编辑写入口只读拒绝（deleteBatch/edit/update）",
+   "api_id": "API-m04-04",
+   "apis": [
+    "API-m04-04",
+    "API-m04-05",
+    "API-m04-06"
+   ],
+   "uc": "UC-001",
+   "dims": [
+    "request"
+   ],
+   "data": "工程 P01 明细 17 行基线；IdsReq 请求体以 {} 占位（框架 jar 字段名未证实）",
+   "expect_note": "核批量删除/编辑初始化/更新三入口的同一拒绝文案与不回显框架结构",
+   "cover": "多接口联动｜request={}/合法报文/空body→deleteBatch.do＋edit.do＋update.do→code=1 同一文案且无 data.item 回显",
+   "mode": "只读拒绝探针（不写库）",
+   "precondition": "工程 P01 明细行数=17 且已存在至少 1 行 match_status=MATCHED 的明细（供 edit.do 传 id 用）；与 m04-s05 的差异＝本场景入参含已匹配明细 id 与框架 IdsReq 空对象",
+   "request": "POST /material/deleteBatch.do  body={}\nPOST /material/edit.do         body={\"id\":\"<已匹配明细id>\"}\nPOST /material/update.do       body={\"id\":\"<已匹配明细id>\",\"quantity\":9}",
+   "params": [
+    {
+     "param": "request",
+     "value": "{} / 含已匹配明细 id 的报文 / 空 body",
+     "derive": "契约＝IdsReq 属框架 jar 不写死字段（接口清单 API-m04-04 备注）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/edit.do 传已存在明细 id",
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除，data 不含框架 edit 的 item 与 dicItems 键（SwMaterialItemController.java:153-155）"
+    },
+    {
+     "no": 2,
+     "action": "POST /material/update.do 改 quantity=9 后查库",
+     "expect": "同一文案 code=\"1\"，该明细 quantity 保持重算落库值不变（无字段被读取，SwMaterialItemController.java:153）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s06-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{\"id\":\"<已匹配明细id>\",\"quantity\":9}"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=材料明细仅由 /material/run.do 重算写入，不支持单行新增/修改/删除、data=null（SwMaterialItemController.java:153-155）"
+    },
+    {
+     "no": "m04-s06-c2",
+     "kind": "正常",
+     "params": {
+      "request": "{}"
+     },
+     "expect": "deleteBatch.do 传空 IdsReq 仍 HTTP 200 + code=\"1\" + 同一文案（入参被忽略），明细行数仍=17"
+    },
+    {
+     "no": "m04-s06-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "request": ""
+     },
+     "expect": "HTTP 400 框架请求编码层拒绝（契约 API-m04-06：@RequestBody 未标 required=false），库内 17 行不变"
+    }
+   ],
+   "restore": "本场景不落库；跑后核对 project_id='P01' 行数仍=17 且 MATCHED 行 quantity 未被改写"
+  },
+  {
+   "sid": "m04-s07",
+   "name": "价格库写入口只读拒绝（price add/save/delete）",
+   "api_id": "API-m04-13",
+   "apis": [
+    "API-m04-13",
+    "API-m04-14",
+    "API-m04-15"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "request"
+   ],
+   "data": "价格库预置 6 行 IT04- 前缀种子（BR-009 只读引用，本系统不向两库写入）",
+   "expect_note": "核三入口拒绝文案逐字一致与价格库行数不变",
+   "cover": "多接口联动｜request=合法报文/空body/不存在id→price 的 add＋save＋delete→code=1 且 msg=设备材料价格库为只读引用",
+   "mode": "只读拒绝探针（不写两库）",
+   "precondition": "t_sw_material_price_ref 有 6 行 material_code LIKE 'IT04-%' 的种子行（其中 1 行 id 记为 <价格库id> 供 delete/edit 传参）；与 m04-s05 差异＝入参对象为价格库实体而非明细实体",
+   "request": "POST /material/price/add.do     body={\"materialCode\":\"IT04-NEW\",\"materialName\":\"光缆附件_接续盒_12芯\",\"stdPrice\":9.9}\nPOST /material/price/save.do    body={\"materialCode\":\"IT04-0001\",\"stdPrice\":11.1}\nPOST /material/price/delete.do  body={\"id\":\"<价格库id>\"}",
+   "params": [
+    {
+     "param": "request",
+     "value": "SwMaterialPriceRef 合法报文 / 空 body / 不存在 id",
+     "derive": "契约＝实体 15 个声明字段均不被读取（SwMaterialPriceRef.java:34-76）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/price/add.do 传合法报文",
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=设备材料价格库为只读引用，本系统不向两库写入（SwMaterialPriceRefController.java:146-148）"
+    },
+    {
+     "no": 2,
+     "action": "查库核对 t_sw_material_price_ref",
+     "expect": "行数仍=6、material_code=IT04-NEW 的行不存在（BR-009 本系统不向两库写入）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s07-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{\"materialCode\":\"IT04-NEW\",\"materialName\":\"光缆附件_接续盒_12芯\",\"stdPrice\":9.9}"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=设备材料价格库为只读引用，本系统不向两库写入、data=null（SwMaterialPriceRefController.java:75-79）"
+    },
+    {
+     "no": "m04-s07-c2",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "request": ""
+     },
+     "expect": "HTTP 400 框架请求编码层拒绝（契约 API-m04-14：@RequestBody 未标 required=false），价格库 6 行不变"
+    },
+    {
+     "no": "m04-s07-c3",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "request": "{\"id\":\"IT04-NOT-EXIST\"}"
+     },
+     "expect": "HTTP 200 + code=\"1\" + 同一文案（id 不被读取，SwMaterialPriceRefController.java:101-102），种子行 DELETE 未生效、行数仍=6"
+    }
+   ],
+   "restore": "本场景不写两库；跑后 DELETE FROM t_sw_material_price_ref WHERE material_code LIKE 'IT04-%'（仅清本轮种子）"
+  },
+  {
+   "sid": "m04-s08",
+   "name": "价格库批量与编辑写入口只读拒绝（price deleteBatch/edit/update）",
+   "api_id": "API-m04-16",
+   "apis": [
+    "API-m04-16",
+    "API-m04-17",
+    "API-m04-18"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "request"
+   ],
+   "data": "价格库 6 行 IT04- 种子；IdsReq 以 {} 占位（框架 jar 字段未证实）",
+   "expect_note": "核批量删除/编辑初始化/更新三入口的同一拒绝文案与无框架回显",
+   "cover": "多接口联动｜request={}/合法报文/空body→price 的 deleteBatch＋edit＋update→code=1 同一文案且无 item 回显",
+   "mode": "只读拒绝探针（不写两库）",
+   "precondition": "t_sw_material_price_ref 的 6 行 IT04- 种子中取 1 行 id 作为 <价格库id>；场景执行前后价格库行数与 std_price 值须完全相同",
+   "request": "POST /material/price/deleteBatch.do  body={}\nPOST /material/price/edit.do         body={\"id\":\"<价格库id>\"}\nPOST /material/price/update.do       body={\"id\":\"<价格库id>\",\"stdPrice\":9.9}",
+   "params": [
+    {
+     "param": "request",
+     "value": "{} / 含价格库 id 的报文 / 空 body",
+     "derive": "契约 API-m04-16＝IdsReq 属框架 jar，字段名不写死"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/price/edit.do 传价格库现存 id",
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=设备材料价格库为只读引用，本系统不向两库写入，data 不含框架 edit 的 item 与 dicItems 键（SwMaterialPriceRefController.java:123-127）"
+    },
+    {
+     "no": 2,
+     "action": "POST /material/price/update.do 改 std_price 后查库",
+     "expect": "同一文案 code=\"1\"，该价格行 std_price 仍=种子值（无字段被读取，SwMaterialPriceRefController.java:137-138）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s08-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{\"id\":\"<价格库id>\",\"stdPrice\":9.9}"
+     },
+     "expect": "HTTP 200 + code=\"1\"、msg 逐字=设备材料价格库为只读引用，本系统不向两库写入、data=null（SwMaterialPriceRefController.java:135-139）"
+    },
+    {
+     "no": "m04-s08-c2",
+     "kind": "正常",
+     "params": {
+      "request": "{}"
+     },
+     "expect": "deleteBatch.do 传空 IdsReq 仍 HTTP 200 + code=\"1\" + 同一文案，价格库行数仍=6"
+    },
+    {
+     "no": "m04-s08-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "request": ""
+     },
+     "expect": "HTTP 400 框架请求编码层拒绝（契约 API-m04-18：@RequestBody 未标 required=false），行数仍=6"
+    }
+   ],
+   "restore": "本场景不写两库；跑后 DELETE FROM t_sw_material_price_ref WHERE material_code LIKE 'IT04-%'"
+  },
+  {
+   "sid": "m04-s09",
+   "name": "明细分页折算与 pageSize 钳制",
+   "api_id": "API-m04-08",
+   "apis": [
+    "API-m04-08"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "pageOffset",
+    "pageSize"
+   ],
+   "data": "工程 P05 重算落 130 行明细（跨过 100 条上限）；工程 P01 落 17 行明细",
+   "expect_note": "核行偏移折算结果、钳制后的每页行数与总数口径",
+   "cover": "单接口｜projectId=P05 pageSize=500/0/999→item/load.do 分页查询→items 长度=100/20 内/空且 count 恒=130",
+   "mode": "只读查询",
+   "precondition": "工程 P05 的 t_sw_quota_item 造 130 行四列任一有值行并重算落库（明细 130 行）；工程 P01 明细 17 行；两工程明细在场景执行期间只读",
+   "request": "POST /material/item/load.do\nbody={\"projectId\":\"P05\",\"pageOffset\":2,\"pageSize\":10}",
+   "params": [
+    {
+     "param": "pageOffset",
+     "value": "1 / 2 / 0 / 999",
+     "derive": "契约 1-based 页码＋<1 归一为 1（SwMaterialAppService.java:789-792）"
+    },
+    {
+     "param": "pageSize",
+     "value": "10 / 500 / 0",
+     "derive": "契约缺省 20、上限 100（:136、:139）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/load.do projectId=P05 pageOffset=2 pageSize=10",
+     "expect": "code=\"0\"、items 长度=10、count=130、第 2 页首行 id 不等于第 1 页首行 id（行偏移 (pageOffset-1)×pageSize，PageParamSupport.java:52-60）"
+    },
+    {
+     "no": 2,
+     "action": "同条件把 pageSize 改为 500",
+     "expect": "items 长度=100（>100 夹到 100，SwMaterialAppService.java:781-788）、count 仍=130"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s09-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "pageOffset": 2,
+      "pageSize": 10
+     },
+     "expect": "code=\"0\"、items 长度=10、count=17，items 第 11~17 项与第 1 页 7 行合计 17 行不重不漏"
+    },
+    {
+     "no": "m04-s09-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P05",
+      "pageOffset": 1,
+      "pageSize": 0
+     },
+     "expect": "items 长度=20（缺省或 <1 取 DEFAULT_PAGE_SIZE=20，SwMaterialAppService.java:781-788）、count=130"
+    },
+    {
+     "no": "m04-s09-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "pageOffset": 0,
+      "pageSize": 10
+     },
+     "expect": "items 与 pageOffset=1 的首行 id 相同（<1 归一为 1，SwMaterialAppService.java:789-792），count=17"
+    },
+    {
+     "no": "m04-s09-c4",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": {
+      "projectId": "P05",
+      "pageOffset": 999,
+      "pageSize": 10
+     },
+     "expect": "code=\"0\"、items=[]、count=130（越界页只回空行，总数口径与列表同一条件段，SwMaterialItem_SqlMap.xml:270-273）"
+    }
+   ],
+   "restore": "只读场景；结束按 project_id 清理造数：DELETE FROM t_sw_material_item WHERE project_id='P05'"
+  },
+  {
+   "sid": "m04-s10",
+   "name": "排序字段白名单与方向校验",
+   "api_id": "API-m04-08",
+   "apis": [
+    "API-m04-08"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "sortName",
+    "sortOrder"
+   ],
+   "data": "工程 P01 的 17 行明细中 unit_price 有 3 个不同取值（最高 99.5、最低 0.5）",
+   "expect_note": "核白名单命中后的改写排序与两类非法入参的逐字文案",
+   "cover": "单接口｜sortName=unitPrice/列名/200字串＋sortOrder=DESC/up→item/load.do 排序→命中改写生效、非法即 code=1 逐字文案",
+   "mode": "只读查询",
+   "precondition": "工程 P01 明细 17 行且 unit_price 列含 99.5 与 0.5 两个边界取值（m04-s09 的前置聚焦在行数与页宽，本场景聚焦单价取值分布＝另开 s 号）",
+   "request": "POST /material/item/load.do\nbody={\"projectId\":\"P01\",\"sortName\":\"unitPrice\",\"sortOrder\":\"DESC\",\"pageSize\":100}",
+   "params": [
+    {
+     "param": "sortName",
+     "value": "unitPrice / unit_price / 200 字随机串",
+     "derive": "白名单＝实体 camelCase 字段名（SortParamSanitizer.java:101-104）"
+    },
+    {
+     "param": "sortOrder",
+     "value": "DESC / asc / up",
+     "derive": "契约仅 asc/desc 大小写不敏感（:88-94）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/load.do sortName=unitPrice sortOrder=DESC",
+     "expect": "items[0].unitPrice=99.5 且末行 unitPrice=0.5、count=17（改写为 t.UNIT_PRICE 后拼 ORDER BY，SortParamSanitizer.java:106）"
+    },
+    {
+     "no": 2,
+     "action": "sortName 改为 SQL 列名 unit_price",
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=不支持的排序字段: unit_price，且 Mapper 未被调用（不透传，SortParamSanitizer.java:101-103）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s10-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "sortName": "unitPrice",
+      "sortOrder": "asc"
+     },
+     "expect": "items[0].unitPrice=0.5、末行=99.5、count=17"
+    },
+    {
+     "no": "m04-s10-c2",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "P01",
+      "sortName": "unit_price",
+      "sortOrder": "DESC"
+     },
+     "expect": "code=\"1\"、msg 逐字=不支持的排序字段: unit_price（SortParamSanitizer.java:101-103），items 不返回"
+    },
+    {
+     "no": "m04-s10-c3",
+     "kind": "异常",
+     "violate": "超长",
+     "params": {
+      "projectId": "P01",
+      "sortName": "<200 个 a 组成的串>",
+      "sortOrder": "DESC"
+     },
+     "expect": "code=\"1\"、msg 逐字=不支持的排序字段: <200 个 a 组成的串>（原值逐字透出，SortParamSanitizer.java:101-103；列长度取证＝quota_code VARCHAR(100) 同级 VARCHAR 上限 200，docs/sql/01-ddl.sql:285-286）"
+    },
+    {
+     "no": "m04-s10-c4",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "P01",
+      "sortName": "unitPrice",
+      "sortOrder": "up"
+     },
+     "expect": "code=\"1\"、msg 逐字=排序方向仅支持 asc / desc: up（SortParamSanitizer.java:88-94）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s11",
+   "name": "明细条件筛选与 VO 投影字段面",
+   "api_id": "API-m04-08",
+   "apis": [
+    "API-m04-08"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "matchStatus",
+    "materialName"
+   ],
+   "data": "工程 P01 明细 17 行：MATCHED 12 行、UNMATCHED 5 行；material_name 含「光缆」3 行、matched_name 含「接续盒」4 行",
+   "expect_note": "核命中行数与命中行字段值，并核对 VO 未投影字段不出现在响应中",
+   "cover": "单接口｜matchStatus=MATCHED＋materialName=光缆→item/load.do 条件查询→count=12/3 且每行字段值吻合、响应无未投影键",
+   "mode": "只读查询",
+   "precondition": "工程 P01 明细 17 行且已按 m04-s01 数据面造好 MATCHED 12/UNMATCHED 5、material_name 含「光缆」3 行、matched_name 含「接续盒」4 行（与 m04-s09/m04-s10 的行数与单价前置不同）",
+   "request": "POST /material/item/load.do\nbody（request 体）={\"projectId\":\"P01\",\"matchStatus\":\"MATCHED\",\"materialName\":\"光缆\",\"pageSize\":100}",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P01",
+     "derive": "t_sw_material_item.project_id 现存值"
+    },
+    {
+     "param": "matchStatus",
+     "value": "MATCHED / UNMATCHED",
+     "derive": "字典 SW_MATERIAL_MATCH_STATUS（docs/sql/02-dict.sql:129-130）"
+    },
+    {
+     "param": "materialName",
+     "value": "光缆 / % / IT04-不存在名称",
+     "derive": "DDL material_name VARCHAR(500)（docs/sql/01-ddl.sql:286）＋like 模糊未转义（SwMaterialItem_SqlMap.xml:90-92）"
+    },
+    {
+     "param": "matchedName",
+     "value": "接续盒",
+     "derive": "matched_name like 模糊（SwMaterialItem_SqlMap.xml:93-95）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/load.do projectId=P01 matchStatus=MATCHED",
+     "expect": "count=12 且每行 matchStatus=MATCHED（与库侧 SELECT COUNT(*) 同条件一致）"
+    },
+    {
+     "no": 2,
+     "action": "核响应 items 元素字段集",
+     "expect": "每行含 id/sourceTable/quotaCode/materialName/unit/quantity/unitPrice/totalPrice/matchedName/stdPrice/stdTotalPrice/priceDiff/matchStatus/candidateCount/dataIssue 共 15 键，且不含 projectId、priceRefId、matchLevel、priceDiffPct、stdUnit、sourceRowNo（投影方法未映射，SwMaterialAppService.java:731-749）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s11-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "matchStatus": "MATCHED",
+      "pageSize": 100
+     },
+     "expect": "code=\"0\"、count=12、每行 matchStatus=MATCHED 且 stdPrice 非空（BR-006 命中价格库才取标准单价）"
+    },
+    {
+     "no": "m04-s11-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "materialName": "光缆",
+      "pageSize": 100
+     },
+     "expect": "count=3 且每行 materialName 含子串「光缆」"
+    },
+    {
+     "no": "m04-s11-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "matchedName": "接续盒",
+      "pageSize": 100
+     },
+     "expect": "count=4 且每行 matchedName 含「接续盒」（＝价格库 material_name 展示串，BR-005 三级匹配结果）"
+    },
+    {
+     "no": "m04-s11-c4",
+     "kind": "正常",
+     "params": {
+      "projectId": "P05",
+      "pageSize": 1
+     },
+     "expect": "count=130、items 长度=1（验证 projectId 参与条件且分页只截取当页）"
+    },
+    {
+     "no": "m04-s11-c5",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "P01",
+      "materialName": "%",
+      "pageSize": 100
+     },
+     "expect": "count=17（like '%%' 命中全工程明细，未做通配符转义，SwMaterialItem_SqlMap.xml:90-92）"
+    },
+    {
+     "no": "m04-s11-c6",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "P01",
+      "materialName": "IT04-不存在名称",
+      "pageSize": 100
+     },
+     "expect": "code=\"0\"、items=[]、count=0（空结果不是错误，契约 API-m04-08 错误码枚举）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s12",
+   "name": "来源表与匹配级别筛选及主键定位",
+   "api_id": "API-m04-08",
+   "apis": [
+    "API-m04-08"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "sourceTable",
+    "matchLevel"
+   ],
+   "data": "工程 P01 明细中 source_table=TABLE_3A 12 行/TABLE_3B 5 行；match_level=L3 10 行/L2 2 行/NULL 5 行；1 行 quota_code=IT04-DE-001（其 id 记为 <明细id>）",
+   "expect_note": "核两码表取值命中行数、降级标注行数与主键/编制依据精确定位",
+   "cover": "单接口｜sourceTable=TABLE_3B＋matchLevel=L2→item/load.do→count=5/2 且 quotaCode 与 id 精确定位 1 行",
+   "mode": "只读查询",
+   "precondition": "工程 P01 明细 17 行的来源表与匹配级别分布如数据面所列（BR-005 二级降级 2 行需价格库仅有大类+小类可比对的行），且 quota_code=IT04-DE-001 的行存在",
+   "request": "POST /material/item/load.do\nbody（request 体）={\"projectId\":\"P01\",\"sourceTable\":\"TABLE_3B\",\"pageSize\":100}",
+   "params": [
+    {
+     "param": "sourceTable",
+     "value": "TABLE_3A / TABLE_3B / TABLE_3X",
+     "derive": "字典 SW_QUOTA_SOURCE（docs/sql/02-dict.sql:83-84）＋BR-001 识别范围"
+    },
+    {
+     "param": "matchLevel",
+     "value": "L2 / L3 / NONE",
+     "derive": "字典 SW_MATCH_LEVEL，后端只产出 L3/L2（ThreeLevelFuzzyMatcher.java:40、:43）"
+    },
+    {
+     "param": "quotaCode",
+     "value": "IT04-DE-001",
+     "derive": "DDL quota_code VARCHAR(100)（docs/sql/01-ddl.sql:285）＋自建隔离前缀"
+    },
+    {
+     "param": "id",
+     "value": "<明细id>",
+     "derive": "t_sw_material_item 主键（表结构.md:486 PRIMARY）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/load.do request 体传 projectId=P01 sourceTable=TABLE_3B",
+     "expect": "count=5 且每行 sourceTable=TABLE_3B（与库侧同条件 COUNT 一致）"
+    },
+    {
+     "no": 2,
+     "action": "同 request 体改传 matchLevel=L2 并查库核对",
+     "expect": "count=2 且库内 project_id=P01 AND match_level='L2' 的行数=2（BR-005 二级降级并标注）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s12-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "sourceTable": "TABLE_3A",
+      "pageSize": 100
+     },
+     "expect": "count=12、每行 sourceTable=TABLE_3A"
+    },
+    {
+     "no": "m04-s12-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01",
+      "quotaCode": "IT04-DE-001",
+      "pageSize": 100
+     },
+     "expect": "count=1 且 items[0].quotaCode=IT04-DE-001、items[0].id=<明细id>"
+    },
+    {
+     "no": "m04-s12-c3",
+     "kind": "正常",
+     "params": {
+      "id": "<明细id>",
+      "pageSize": 100
+     },
+     "expect": "count=1（主键精确定位，SwMaterialItem_SqlMap.xml:75-77）且不传 projectId 时该条件仍单独生效"
+    },
+    {
+     "no": "m04-s12-c4",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "P01",
+      "sourceTable": "TABLE_3X",
+      "pageSize": 100
+     },
+     "expect": "code=\"0\"、items=[]、count=0（码表外值不参与枚举校验、只按精确匹配落空，SwMaterialItem_SqlMap.xml:81-83）"
+    },
+    {
+     "no": "m04-s12-c5",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "id": "IT04-NOT-EXIST",
+      "pageSize": 100
+     },
+     "expect": "code=\"0\"、items=[]、count=0"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s13",
+   "name": "明细页字典初始化与可空入参",
+   "api_id": "API-m04-09",
+   "apis": [
+    "API-m04-09"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "request"
+   ],
+   "data": "字典初始化数据＝库内字典表 SW_MATERIAL_MATCH_STATUS（2 项）与 SW_QUOTA_SOURCE（2 项）",
+   "expect_note": "核两组字典选项的码值集合与入参无关性",
+   "cover": "单接口｜request=空body/{}/非法JSON→item/index.do→matchStatus 2 项＋sourceTable 2 项、非法 JSON 走 400",
+   "mode": "只读查询",
+   "precondition": "库内字典表已由 docs/sql/02-dict.sql 初始化（SW_MATERIAL_MATCH_STATUS＝MATCHED/UNMATCHED 于 :129-130，SW_QUOTA_SOURCE＝TABLE_3A/TABLE_3B 于 :83-84）；本场景不依赖任何业务明细数据",
+   "request": "POST /material/item/index.do\nbody（request 体）={}",
+   "params": [
+    {
+     "param": "request",
+     "value": "不传 body / {} / {\"projectId\":\"P01\"} / 非法 JSON",
+     "derive": "契约＝@RequestBody(required=false) 可空（SwMaterialItemController.java:236）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/index.do body={}",
+     "expect": "code=\"0\"、data.dicItems 含 matchStatus 与 sourceTable 两组，matchStatus 码值集合＝{MATCHED,UNMATCHED}（docs/sql/02-dict.sql:129-130）"
+    },
+    {
+     "no": 2,
+     "action": "body 省略（无请求体）再调一次",
+     "expect": "code=\"0\" 且两组选项与第 1 步逐字相同（required=false 允许空 body，SwMaterialItemController.java:236）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s13-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{}"
+     },
+     "expect": "code=\"0\"、dicItems.matchStatus 码值＝MATCHED/UNMATCHED 两项、dicItems.sourceTable 码值＝TABLE_3A/TABLE_3B 两项（docs/sql/02-dict.sql:83-84、:129-130）"
+    },
+    {
+     "no": "m04-s13-c2",
+     "kind": "正常",
+     "params": {
+      "request": ""
+     },
+     "expect": "code=\"0\" 且两组字典选项数量与码值与 body={} 时完全一致（2 项＋2 项）"
+    },
+    {
+     "no": "m04-s13-c3",
+     "kind": "正常",
+     "params": {
+      "request": "{\"projectId\":\"P01\"}"
+     },
+     "expect": "code=\"0\" 且两组选项与 c1 相同（方法体直接 super.index(request)，字典内容与被忽略的入参无关，SwMaterialAppService.java:217-227）"
+    },
+    {
+     "no": "m04-s13-c4",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "request": "{\"projectId\":"
+     },
+     "expect": "HTTP 400（JSON 解析失败由框架请求编码层处理；契约 API-m04-09 记录本仓无失败分支，不存在 code=\"1\" 分支）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s14",
+   "name": "未匹配清单三值理由与不估价口径",
+   "api_id": "API-m04-10",
+   "apis": [
+    "API-m04-10"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "projectId"
+   ],
+   "data": "工程 P01 的 UNMATCHED 5 行：2 行 data_issue 含「单位不一致」、1 行含「数量缺失，无法计算」、2 行 data_issue 为空（三级无命中）；工程 P03 无明细行",
+   "expect_note": "核清单行数、reason 三值枚举反推与响应字段面不含标准价",
+   "cover": "单接口｜projectId=P01/P03/空串→item/unmatched.do→data 长度=5/0、reason 三值分布且无标准价字段",
+   "mode": "只读查询",
+   "precondition": "工程 P01 明细的 UNMATCHED 行 data_issue 分布如数据面所列（单位不一致行需库中单位与明细单位不同且三级命中，BR-006 不换算并标注）；工程 P03 在 t_sw_project 存在且明细行数=0",
+   "request": "POST /material/item/unmatched.do?projectId=P01",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P01 / P03 / P04NOTEXIST / 空串",
+     "derive": "契约＝仅非空校验、无工程存在校验（SwMaterialAppService.java:426-428）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/unmatched.do projectId=P01",
+     "expect": "code=\"0\"、data 长度=5，materialName/unit/quantity 与库内 match_status=UNMATCHED 行逐行一致（SwMaterialItem_SqlMap.xml:139-145）"
+    },
+    {
+     "no": 2,
+     "action": "核 data 元素字段面",
+     "expect": "每个元素只有 materialName/unit/quantity/reason/dataIssue 五键，无 stdPrice/stdTotalPrice/priceDiff（BR-008 未匹配留痕不估价，MaterialUnmatchedVO.java:20-32）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s14-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01"
+     },
+     "expect": "code=\"0\"、data 长度=5 且 reason 分布＝2 行「单位不一致」＋1 行「数量缺失，无法计算」＋2 行「三级名称在价格库中无命中」（由 data_issue 反推，SwMaterialAppService.java:712-723，常量 :127、:130、:133）"
+    },
+    {
+     "no": "m04-s14-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P03"
+     },
+     "expect": "code=\"0\"、data=[]（无数据返回空数组而非 null，SwMaterialAppService.java:430-433）"
+    },
+    {
+     "no": "m04-s14-c3",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": ""
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=工程ID不能为空（SwMaterialAppService.java:426-428）"
+    },
+    {
+     "no": "m04-s14-c4",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "P04NOTEXIST"
+     },
+     "expect": "code=\"0\"、data=[]（本接口无工程存在校验，与 run.do 的「工程不存在」文案不同源，契约 API-m04-10 错误码枚举）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s15",
+   "name": "匹配汇总统计与金额对账",
+   "api_id": "API-m04-11",
+   "apis": [
+    "API-m04-11"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "projectId"
+   ],
+   "data": "工程 P01 明细 17 行＝MATCHED 12（其中 match_level=L2 共 2 行）＋UNMATCHED 5",
+   "expect_note": "核行数字段勾稽与三个金额字段对库侧同条件 SUM 的一致性",
+   "cover": "单接口｜projectId=P01/未知工程/空格→summary.do→totalRows=17 且 matched+unmatched=totalRows、金额等于库侧 SUM",
+   "mode": "只读查询",
+   "precondition": "工程 P01 明细 17 行且 MATCHED 行均已落 total_price/std_total_price（UNMATCHED 行 std_total_price 为 NULL）；工程 P04NOTEXIST 不在 t_sw_project 中（与 m04-s14 前置差异＝本场景要求金额列非空）",
+   "request": "POST /material/summary.do?projectId=P01",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "P01 / P04NOTEXIST / \" \"（空格）",
+     "derive": "契约＝仅非空校验、无数值范围校验（SwMaterialAppService.java:458-460）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/summary.do projectId=P01",
+     "expect": "code=\"0\"、totalRows=17、matchedRows=12、unmatchedRows=5、level2Rows=2（match_level='L2' 行数，SwMaterialItem_SqlMap.xml:118-160）"
+    },
+    {
+     "no": 2,
+     "action": "与库侧同条件 SUM 对账",
+     "expect": "engineerTotal＝SUM(total_price)、stdTotal＝SUM(std_total_price)、priceDiffTotal＝engineerTotal−stdTotal（BR-006/BR-007 口径，SwMaterialAppService.java:462-469）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s15-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01"
+     },
+     "expect": "totalRows=matchedRows＋unmatchedRows=17、level2Rows=2、excludedRows=0（被排除行不落库，真实排除数只在 run.do 回执，SwMaterialAppService.java:466）"
+    },
+    {
+     "no": "m04-s15-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "P01"
+     },
+     "expect": "priceDiffTotal＝engineerTotal−stdTotal、stdTotal＝SUM(std_total_price)＝标准单价×数量的合计（BR-006；列 total_price DECIMAL(18,2) 取证 docs/sql/01-ddl.sql:290）"
+    },
+    {
+     "no": "m04-s15-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "projectId": " "
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=工程ID不能为空（trim 后空串走同一校验，SwMaterialAppService.java:458-460）"
+    },
+    {
+     "no": "m04-s15-c4",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "P04NOTEXIST"
+     },
+     "expect": "code=\"0\"、totalRows=0、matchedRows=0、unmatchedRows=0、level2Rows=0、engineerTotal/stdTotal/priceDiffTotal 均为 0（无数据不是错误，契约 API-m04-11）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  },
+  {
+   "sid": "m04-s16",
+   "name": "候选价格集合与 selected 标记",
+   "api_id": "API-m04-12",
+   "apis": [
+    "API-m04-12"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "itemId"
+   ],
+   "data": "工程 P01 的 <明细id> 为 MATCHED 且 price_ref_id 指向价格库 IT04-0001（category_l1=光缆附件、category_l2=接续盒）；同大类同小类价格行共 4 行；另有 1 行 UNMATCHED 明细其 price_ref_id 为 NULL",
+   "expect_note": "核候选集合口径、selected 唯一性与三种查无情形返回空数组",
+   "cover": "单接口｜itemId=已匹配明细/未匹配明细/空串/不存在→item/candidates.do→候选 4 行且 1 行 selected=true、查无为 data=[]",
+   "mode": "只读查询",
+   "precondition": "价格库含同大类同小类 4 行种子（material_code 前缀 IT04-）且工程 P01 存在 1 行 MATCHED 与 1 行 UNMATCHED 明细；BR-005 二级命中行的 price_ref_id 非空（供 candidates 反查）",
+   "request": "POST /material/item/candidates.do?itemId=<明细id>",
+   "params": [
+    {
+     "param": "itemId",
+     "value": "<明细id> / <未匹配明细id> / 空串 / IT04-NOT-EXIST",
+     "derive": "契约＝仅非空校验；三种查无情形返回 []（SwMaterialAppService.java:485-497）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/item/candidates.do itemId=<明细id>",
+     "expect": "code=\"0\"、data 长度=4、恰有 1 行 selected=true 且该行 priceRefId＝库内该明细的 price_ref_id（SwMaterialAppService.java:511）"
+    },
+    {
+     "no": 2,
+     "action": "核候选集合口径",
+     "expect": "每行 matchedName 均属 category_l1=光缆附件且 category_l2=接续盒（按选中价格行的大类/小类回查，:498-499）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s16-c1",
+     "kind": "正常",
+     "params": {
+      "itemId": "<明细id>"
+     },
+     "expect": "data 长度=4，每行含 priceRefId/materialCode/matchedName/specModel/unit/stdPrice 六项非空且 selected 为布尔值"
+    },
+    {
+     "no": "m04-s16-c2",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "itemId": ""
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=材料明细ID不能为空（SwMaterialAppService.java:485-487）"
+    },
+    {
+     "no": "m04-s16-c3",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "itemId": "IT04-NOT-EXIST"
+     },
+     "expect": "code=\"0\"、data=[]（明细不存在不报错，SwMaterialAppService.java:489-493）"
+    },
+    {
+     "no": "m04-s16-c4",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "itemId": "<未匹配明细id>"
+     },
+     "expect": "code=\"0\"、data=[]（price_ref_id 为 NULL 时直接返回空集合，SwMaterialAppService.java:494-497）"
+    }
+   ],
+   "restore": "只读场景；结束按前缀清种子：DELETE FROM t_sw_material_price_ref WHERE material_code LIKE 'IT04-%'"
+  },
+  {
+   "sid": "m04-s17",
+   "name": "价格库分页缺省、上限与页码归一",
+   "api_id": "API-m04-19",
+   "apis": [
+    "API-m04-19"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "pageOffset",
+    "pageSize"
+   ],
+   "data": "价格库 IT04-% 种子 130 行（category_l1 取 7 个不同值以保证默认排序稳定可复现）",
+   "expect_note": "核 pageSize 缺省/上限夹取与 pageOffset 1 起页码折算、总数口径",
+   "cover": "单接口｜pageSize 缺省/500/负数、pageOffset=1/7/0→price/load.do→默认 20、夹到 100、页码 0 归一为首页",
+   "mode": "只读查询",
+   "precondition": "t_sw_material_price_ref 中 material_code LIKE 'IT04-%' 共 130 行且 id 唯一（唯一键 uk_material_code，docs/sql/01-ddl.sql:266）；场景开始先 SELECT 全量按默认排序取第 121 行 id 作对照基准",
+   "request": "POST /material/price/load.do\nbody（request 体）={\"pageOffset\":1,\"pageSize\":20}",
+   "params": [
+    {
+     "param": "pageOffset",
+     "value": "1 / 7 / 0（缺省不传＝不送该键）",
+     "derive": "契约＝1 起页码，>1 折算 (pageOffset−1)×pageSize，<1 归一为 1（PageParamSupport.java:52-60）"
+    },
+    {
+     "param": "pageSize",
+     "value": "20 / 缺省 / 500 / -5",
+     "derive": "契约＝缺省或 <1 → 20，>100 夹到 100（SwMaterialAppService.java:781-788、:136、:139）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "body={\"pageOffset\":1,\"pageSize\":20}",
+     "expect": "code=\"0\"、data.items 长度=20、data.count=130（总数与分页共用同一条件段，SwMaterialPriceRef_SqlMap.xml:137-149）"
+    },
+    {
+     "no": 2,
+     "action": "同条件不传分页键再调一次",
+     "expect": "data.items 长度=20（缺省 pageSize=20，SwMaterialAppService.java:781-788、:136）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s17-c1",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 1,
+      "pageSize": 20
+     },
+     "expect": "data.count=130 且 items 长度=20，items 顺序＝默认排序 category_l1、category_l2、spec_model、id（SwMaterialPriceRef_SqlMap.xml:28）"
+    },
+    {
+     "no": "m04-s17-c2",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 7,
+      "pageSize": 20
+     },
+     "expect": "items 长度=10（130−6×20）且 items[0].id＝全量排序下第 121 行的 id（行偏移 (pageOffset−1)×pageSize=120，PageParamSupport.java:52-60；SQL LIMIT #{beginNum},#{pageSize}，SwMaterialPriceRef_SqlMap.xml:13-19）"
+    },
+    {
+     "no": "m04-s17-c3",
+     "kind": "正常",
+     "params": {
+      "pageOffset": 1,
+      "pageSize": 500
+     },
+     "expect": "items 长度=100、data.count 仍=130（pageSize 夹到上限 100，SwMaterialAppService.java:139）"
+    },
+    {
+     "no": "m04-s17-c4",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": {
+      "pageOffset": 0,
+      "pageSize": 20
+     },
+     "expect": "code=\"0\" 且 items 与 pageOffset=1 的响应逐行相同（pageOffset<1 归一为 1，不报错，SwMaterialAppService.java:789-792）"
+    },
+    {
+     "no": "m04-s17-c5",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": {
+      "pageOffset": 1,
+      "pageSize": -5
+     },
+     "expect": "code=\"0\" 且 items 长度=20（pageSize<1 取默认 20，SwMaterialAppService.java:781-788、:136）"
+    },
+    {
+     "no": "m04-s17-c6",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "pageOffset": 999,
+      "pageSize": 20
+     },
+     "expect": "code=\"0\"、items=[]、data.count=130（超出末页不报错，总数口径与条件段一致，SwMaterialPriceRef_SqlMap.xml:137-149）"
+    }
+   ],
+   "restore": "场景结束按前缀清种子：DELETE FROM t_sw_material_price_ref WHERE material_code LIKE 'IT04-%'"
+  },
+  {
+   "sid": "m04-s18",
+   "name": "价格库排序白名单与方向校验",
+   "api_id": "API-m04-19",
+   "apis": [
+    "API-m04-19"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "sortName",
+    "sortOrder"
+   ],
+   "data": "同 m04-s17 的价格库 IT04-% 种子 130 行（stdPrice 取 5 个互异值）",
+   "expect_note": "核白名单命中后的改写排序、方向大小写与两条失败文案逐字",
+   "cover": "单接口｜sortName=stdPrice/拼接串、sortOrder=desc/ASC/非法值→price/load.do→白名单命中改写、失败文案逐字透出",
+   "mode": "只读查询",
+   "precondition": "价格库 IT04-% 种子 130 行且 stdPrice 分布跨 5 个档位（使降序结果可与库侧 ORDER BY 对照）；m04-s17 前置差异＝本场景需 stdPrice 互异可判序",
+   "request": "POST /material/price/load.do\nbody={\"pageOffset\":1,\"pageSize\":20,\"sortName\":\"stdPrice\",\"sortOrder\":\"desc\"}",
+   "params": [
+    {
+     "param": "sortName",
+     "value": "stdPrice / materialName / 不传 / std_price; DROP TABLE",
+     "derive": "契约＝白名单＝实体 SwMaterialPriceRef 及父类字段名（camelCase），命中改写 t.UPPER_SNAKE（SortParamSanitizer.java:101-104）"
+    },
+    {
+     "param": "sortOrder",
+     "value": "desc / asc / ASC / 不传 / ascending",
+     "derive": "契约＝仅 asc／desc 大小写不敏感（SortParamSanitizer.java:88-94）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "body 含 sortName=stdPrice、sortOrder=desc",
+     "expect": "code=\"0\"、items 按 stdPrice 降序且与库侧同条件 ORDER BY std_price DESC 序列一致（改写为 t.STD_PRICE 拼进 ORDER BY，SortParamSanitizer.java:106）"
+    },
+    {
+     "no": 2,
+     "action": "同条件 sortName 不传",
+     "expect": "items 顺序＝默认排序 t.category_l1, t.category_l2, t.spec_model, t.id（SwMaterialPriceRef_SqlMap.xml:28）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s18-c1",
+     "kind": "正常",
+     "params": {
+      "sortName": "materialName",
+      "sortOrder": "ASC"
+     },
+     "expect": "code=\"0\"、items 按 materialName 升序，且与 sortOrder=asc 的响应逐行相同（大小写不敏感，SortParamSanitizer.java:88-94）"
+    },
+    {
+     "no": "m04-s18-c2",
+     "kind": "正常",
+     "params": {
+      "sortName": "unit",
+      "sortOrder": "desc"
+     },
+     "expect": "code=\"0\"、items 按 unit 降序（unit 在白名单内，SortParamSanitizer.java:101-104）"
+    },
+    {
+     "no": "m04-s18-c3",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "sortName": "std_price; DROP TABLE",
+      "sortOrder": "desc"
+     },
+     "expect": "HTTP 200 + code=\"1\" 且 msg 逐字=不支持的排序字段: std_price; DROP TABLE（SortParamSanitizer.java:101-103；原样透出 e.getMessage()，SwMaterialPriceRefController.java:175-177）"
+    },
+    {
+     "no": "m04-s18-c4",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "sortName": "stdPrice",
+      "sortOrder": "ascending"
+     },
+     "expect": "code=\"1\" 且 msg 逐字=排序方向仅支持 asc / desc: ascending（SortParamSanitizer.java:90-91）"
+    },
+    {
+     "no": "m04-s18-c5",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "sortName": "stdPrice desc",
+      "sortOrder": "desc"
+     },
+     "expect": "code=\"1\" 且 msg 逐字=不支持的排序字段: stdPrice desc；同请求附带的 SQL 与库侧行数无变化（注入串未透传到 Mapper，SwMaterialPriceRefControllerTest.java:88-98）"
+    }
+   ],
+   "restore": "沿用 m04-s17 的种子清理；本场景不写库"
+  },
+  {
+   "sid": "m04-s19",
+   "name": "价格库条件筛选与响应字段面",
+   "api_id": "API-m04-19",
+   "apis": [
+    "API-m04-19"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "categoryL1",
+    "categoryL2",
+    "specModel",
+    "materialName",
+    "materialCode",
+    "id"
+   ],
+   "data": "价格库 IT04-% 种子：大类 A 40 行（含小类 A1 25 行、A2 15 行）、大类 B 90 行；material_name 中 6 行含子串「接续盒」；唯一编码 IT04-0001 对应 1 行",
+   "expect_note": "核六个筛选字段的匹配语义、总数一致性与响应投影不含敏感列",
+   "cover": "单接口｜categoryL1/L2/specModel 精确、materialName 模糊、code/id 唯一命中→price/load.do→count 一致且仅 7 字段",
+   "mode": "只读查询",
+   "precondition": "IT04-% 种子的大类/小类/规格/名称组合如数据面所列（文本输入无字典约束，category_l1 VARCHAR(100) 取证 docs/sql/01-ddl.sql:252）；IT04-0001 单行的 id 已在造数时记录",
+   "request": "POST /material/price/load.do\nbody={\"pageOffset\":1,\"pageSize\":20,\"categoryL1\":\"大类A\"}",
+   "params": [
+    {
+     "param": "categoryL1",
+     "value": "大类A / 不存在的大类XYZ",
+     "derive": "契约＝精确匹配 t.category_l1（SwMaterialPriceRef_SqlMap.xml:70-72）"
+    },
+    {
+     "param": "categoryL2",
+     "value": "A1 / 不传",
+     "derive": "契约＝精确匹配 t.category_l2（:73-75）"
+    },
+    {
+     "param": "specModel",
+     "value": "GJ-24 / 不传",
+     "derive": "契约＝精确匹配 t.spec_model（:76-78）"
+    },
+    {
+     "param": "materialName",
+     "value": "接续盒 / %_ / 不传",
+     "derive": "契约＝like concat('%',#{materialName},'%')，未做 %／_ 转义（:79-81）"
+    },
+    {
+     "param": "materialCode",
+     "value": "IT04-0001 / 不传",
+     "derive": "契约＝精确匹配唯一键列 t.material_code（:67-69、docs/sql/01-ddl.sql:251）"
+    },
+    {
+     "param": "id",
+     "value": "<IT04-0001 主键> / 不传",
+     "derive": "契约＝精确匹配主键 t.id（:64-66）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "body 含 categoryL1=大类A、pageSize=20",
+     "expect": "code=\"0\"、items 全部 categoryL1=大类A、data.count=40（countByExample 与 selectByPage 共用条件段，SwMaterialPriceRef_SqlMap.xml:137-149）"
+    },
+    {
+     "no": 2,
+     "action": "核 items 元素字段面",
+     "expect": "每个元素只有 id/categoryL1/categoryL2/specModel/materialName/unit/stdPrice 七键，无 materialCode、priceType、sourceLib、syncTime（投影方法未映射这些列，SwMaterialAppService.java:757-766）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s19-c1",
+     "kind": "正常",
+     "params": {
+      "categoryL1": "大类A",
+      "categoryL2": "A1"
+     },
+     "expect": "code=\"0\"、data.count=25 且每行 categoryL1=大类A 且 categoryL2=A1（两段精确匹配，SwMaterialPriceRef_SqlMap.xml:70-75）"
+    },
+    {
+     "no": "m04-s19-c2",
+     "kind": "正常",
+     "params": {
+      "materialName": "接续盒"
+     },
+     "expect": "data.count=6 且每行 materialName 含子串「接续盒」（like concat('%',…,'%')，SwMaterialPriceRef_SqlMap.xml:79-81）"
+    },
+    {
+     "no": "m04-s19-c3",
+     "kind": "正常",
+     "params": {
+      "materialCode": "IT04-0001"
+     },
+     "expect": "data.count=1、items[0].materialName 与库内该 material_code 行一致（唯一键 uk_material_code 保证单行，docs/sql/01-ddl.sql:266）"
+    },
+    {
+     "no": "m04-s19-c4",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "categoryL1": "不存在的大类XYZ"
+     },
+     "expect": "code=\"0\"、items=[]、data.count=0（精确匹配无命中不产生失败态，SwMaterialAppService.java:397-414 无可用性判定）"
+    },
+    {
+     "no": "m04-s19-c5",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "materialName": "%_"
+     },
+     "expect": "code=\"0\"、items 为 material_name 命中 LIKE '%\\%\\_%' 语义的行集（通配符按 SQL LIKE 生效而非字面量匹配，未做转义，SwMaterialPriceRef_SqlMap.xml:79-81）"
+    },
+    {
+     "no": "m04-s19-c6",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "id": "IT04-NOT-EXIST-ID"
+     },
+     "expect": "code=\"0\"、items=[]、data.count=0（主键无命中同属查无，非错误，SwMaterialPriceRef_SqlMap.xml:64-66）"
+    }
+   ],
+   "restore": "沿用 m04-s17 的种子清理；本场景不写库"
+  },
+  {
+   "sid": "m04-s20",
+   "name": "价格库页初始化的空字典装配",
+   "api_id": "API-m04-20",
+   "apis": [
+    "API-m04-20"
+   ],
+   "uc": "UC-002",
+   "dims": [
+    "request"
+   ],
+   "data": "无库内前置：本接口不查业务表（方法体不引用 request，也不访问库）",
+   "expect_note": "核 dicItems 空数组形态、入参无关性与本仓无失败分支",
+   "cover": "单接口｜request=空body/{}/带筛选字段/非法JSON→price/index.do→data.dicItems=[]、非法 JSON 走 400",
+   "mode": "只读查询",
+   "precondition": "与 m04-s13（item/index.do）差异＝本接口不调用 super.index，字典由本仓直接构造为空集合（SwMaterialPriceRefController.java:190-197）；无需任何字典或业务数据准备",
+   "request": "POST /material/price/index.do\nbody（request 体）={}",
+   "params": [
+    {
+     "param": "request",
+     "value": "不传 body / {} / {\"categoryL1\":\"大类A\"} / 非法 JSON",
+     "derive": "契约＝@RequestBody(required=false)，本仓完全忽略该入参（SwMaterialPriceRefController.java:192）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /material/price/index.do body={}",
+     "expect": "code=\"0\"、data 只有一个键 dicItems 且值为空数组 []（SwMaterialPriceRefController.java:193-196）"
+    },
+    {
+     "no": 2,
+     "action": "body 省略（无请求体）再调一次",
+     "expect": "code=\"0\" 且响应体与第 1 步一致（required=false 允许空 body，SwMaterialPriceRefController.java:192）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m04-s20-c1",
+     "kind": "正常",
+     "params": {
+      "request": "{\"categoryL1\":\"大类A\"}"
+     },
+     "expect": "code=\"0\"、data.dicItems=[] 且与 body={} 时逐字相同（方法体不引用 request，SwMaterialPriceRefController.java:192-196；事务层 getDics 同样返回空列表，SwMaterialPriceRefAppService.java:103）"
+    },
+    {
+     "no": "m04-s20-c2",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "request": "{\"categoryL1\":"
+     },
+     "expect": "HTTP 400（JSON 解析失败由框架请求编码层处理；本接口无 code=\"1\" 分支，方法体恒定 success，SwMaterialPriceRefController.java:196）"
+    }
+   ],
+   "restore": "只读场景，无需还原"
+  }
+ ]
+}
