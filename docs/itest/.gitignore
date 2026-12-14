@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 智能体命令输出暂存区（长输出落盘不进会话＝不入库）
+# 注：.scratch/ 在任务工作目录、不在仓库内；本行保留为兜底（有人误建到仓库时也不入库）
+.scratch/
+
+# 运行时产物
+*.log
+.env
