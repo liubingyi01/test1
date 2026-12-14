@@ -1,0 +1,1591 @@
+{
+ "module": {
+  "id": "m02",
+  "name": "工程造价信息提取"
+ },
+ "overview": {
+  "scope": "m02 工程造价信息提取全部 7 个在册端点（API-m02-01～API-m02-07，后端包 com.bw.test.extract）",
+  "notes": "本轮为设计轮＋脚本轮，未含真实执行结果（本轮真实执行次数＝0、无 junit 取证，登记缺陷 test-m02-01）：运行机器缺凭据文件 ~/.config/itest/test1.env、缺被测服务构建产物与 redis/bash，managed 托管入口无法在本机起服务（详见 LARI-28 开工与收口评论）。口径约定：① 包络 BwResult{code,msg,data}，成功 code=「0」（正证 SwResultControllerTest.java:111、前端成功判定 web/src/utils/request.js:110）、业务失败 code=「1」＋msg 且 HTTP 仍 200（取证＝字段级参数契约表.md §m02 各接口错误码枚举行）（错误文案字段名正本＝docs/itest/上游材料/接口清单.md:147/:179「契约表中的错误文案一律以 msg 为准」：m02 各章写作 message＝同指该字段，脚本与本页一律按 msg 逐字断言），本模块 7 个端点全部「仅登录态、无接口级权限注解、代码无 403 分支」，全模块禁断 403/500；唯二合法的 HTTP 层预期＝401 未登录（web/src/utils/request.js:94）与 400 Spring 绑定失败（@RequestParam required 默认 true／@RequestBody 未标 required=false，契约表 API-m02-01/02/04/06/07 行）。② 分页只有 pageOffset（1 起）＋pageSize（缺省 20、<1 归一 20、>100 夹到 100，SwExtractAppService.java:531-544），无 pageNo 键；总数口径＝countByExample 与 selectByPage 共用同一 SELECT_PARAMETER 条件段。③ 唯一写入口＝API-m02-01 run.do（改写 t_sw_quota_item／t_sw_proposal_item），其余 6 个端点全为只读；写接口用例单用例单跑并按场景 restore 回收敛态，禁手工 DELETE。④ 真实业务值（工程ID/定额编码/关键字）无登记真源：docs/itest/测试文档/全局数据.md 与 docs/itest/测试文档/测试数据构建.md 均不在盘（同源缺口已留痕＝缺陷 test-m03-02，本轮不重复登记），参数取值以 ${BWTEST_*} 运行变量占位，取值域与长度边界一律指回契约表与表结构.md §m02，禁凭业务常识猜补。⑤ 测试策略页签缺失（docs/itest/测试文档/md/测试策略/ 目录不在盘＝契约闸③输入缺口，同源缺口已留痕＝缺陷 test-m03-01，本轮不重复登记）＝有测试文档但无可用策略页签，用例未按策略设计，本轮用例按契约表＋表结构＋需求 §6.1/§6.2 规则设计。⑥ 需求侧 BR-005（工程名称取最小层级文件夹）／BR-006（电压等级）落在工程实体上，m02 的 7 个端点不承载该读面（无工程信息读接口，接口清单.md §m02 端点清单），本轮记因不覆盖，接口面指针归 m01 送审资料导入；m02 侧可核的业务收益＝BR-001 取数表格范围、BR-002 提取字段口径（修缮单价不参与合计）、BR-003 定额编码精确匹配、BR-004 汇总行进未取到清单、BR-007 工作量数字与单位成对。",
+  "req_basis": "docs/requirements/LARI-5/02-工程造价信息提取.md（git blob @ 77750bad87f73dee929b9ef5ecd953ea1c0fd6dc）",
+  "req_label": "docs/requirements/LARI-5/02-工程造价信息提取.md（§4.1 用例清单＋§6.1 业务规则＋§6.2 校验规则＋§8.2 数据权限）",
+  "strategy_tab": {
+   "path": "docs/itest/测试文档/md/测试策略/（缺失：目录不在盘＝契约闸③输入缺口，上游未转换）",
+   "note": "在册测试策略.md 只有三条人工规则、无 m02 页签；同源缺口已由缺陷 test-m03-01 留痕，本轮不重复登记"
+  },
+  "main_tables": "t_sw_quota_item（工程造价定额条目，无唯一键、quota_code 可空）／t_sw_proposal_item（技术实施方案工作量条目，无唯一键，同事项多次出现靠 row_no 区分）",
+  "baseline_commit": "5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§m02，7 端点 L42-53）＋docs/itest/上游材料/字段级参数契约表.md（§m02，L161-349）",
+  "req_items": [
+   {
+    "uc": "UC-001",
+    "name": "提取估概结算书定额信息",
+    "sids": [
+     "m02-s01",
+     "m02-s02",
+     "m02-s03",
+     "m02-s04",
+     "m02-s07",
+     "m02-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-002",
+    "name": "提取项目建议书项目信息",
+    "sids": [
+     "m02-s05",
+     "m02-s06",
+     "m02-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-005＋BR-006",
+    "name": "项目建议书工程名称与电压等级提取",
+    "sids": [],
+    "reason": "未覆盖：工程名称与电压等级落在工程实体（t_sw_project）上，m02 在册 7 个端点无工程信息读接口（接口清单.md §m02 端点清单 L42-53＋契约表 §m02 全文无该响应字段），接口面不可观察，读面归 m01 送审资料导入 [m02]"
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m02-01",
+   "name": "执行造价文件提取（触发／重跑定额与工作量提取）",
+   "method": "POST",
+   "path": "/extract/run.do",
+   "envelope": "BwResult<ExtractRunResp>{code,msg,data}；成功 code=「0」，业务失败 code=「1」＋msg 且 HTTP 仍 200",
+   "auth": "仅登录态（请求头 bwTicket：键名 web/src/config/index.js:72、拦截器注入 web/src/utils/request.js:38），无接口级权限注解（方法上只有 @PostMapping＋@OperateLog，SwExtractController.java:54-57），全仓 @RequiresPermissions 零命中",
+   "caller": "工程处理链路／造价提取结果页；前端经 axios params 走 query 通道上送（web/src/api/extract.js:20-24），非 JSON body",
+   "evidence": "SwExtractController#run（test/src/main/java/com/bw/test/extract/controller/SwExtractController.java:54-65，类级 @RequestMapping 值为 /extract 见 :34）",
+   "desc": "按 projectId（＋可选 mode）重跑该工程的定额条目与技术实施方案工作量提取并整批落库；解析阶段失败不报错，由 data.status/failReason 表达",
+   "resp_fields": "data{projectId,quotaRowCount,proposalRowCount,unmatchedCodeCount,status,failReason}（ExtractRunResp.java:24/:27/:30/:33/:36/:39）",
+   "err_impl": "code=「1」＋msg∈{工程ID不能为空（SwExtractAppService.java:228-230）, 工程不存在：<原样 projectId>（SwExtractAppService.java:231-234）}；解析失败＝HTTP 200＋code=「0」＋data.status=PARTIAL/FAILED＋failReason（SwExtractController.java:27-29、SwExtractAppService.java:248-263，文案常量 :91/:94、兜底 :953-963）；HTTP 401 未登录；本接口代码无 403 分支",
+   "code_note": "以代码为准：mode 非 ALL/QUOTA/PROPOSAL（含拼写错误）静默退回 ALL 不报错（SwExtractAppService.java:971-980）；projectId 是字符串主键，代码未做「>0」「数值」校验，禁断 403/500",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/必填",
+     "rule": "@RequestParam(\"projectId\")，required 默认 true（整条缺失＝Spring 绑定失败 HTTP 400）；进入服务后非空判定 projectId==null||trim().isEmpty() → IllegalArgumentException(工程ID不能为空)；随后 swProjectService.findById 为 null → IllegalArgumentException(工程不存在：<原样 projectId>)",
+     "source": "SwExtractController.java:58；SwExtractAppService.java:228-230、:231-234、:62-64（Controller 侧捕获）",
+     "req": "是",
+     "domain": "t_sw_project.id 在册值（字符串主键，非 Long）",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "空串→code=「1」＋工程ID不能为空；不存在→code=「1」＋工程不存在：<原样 projectId>；整条缺失→HTTP 400",
+     "effect": "改写该工程 t_sw_quota_item／t_sw_proposal_item"
+    },
+    {
+     "field": "mode",
+     "type": "String/可选",
+     "rule": "@RequestParam(value=\"mode\", required=false) 无 defaultValue；normalizeMode：null → ALL，否则 trim().toUpperCase()，仅 QUOTA/PROPOSAL 命中，其它值静默退回 ALL 不报错",
+     "source": "SwExtractController.java:59；SwExtractAppService.java:971-980、常量 :73-79",
+     "req": "否",
+     "domain": "ALL／QUOTA／PROPOSAL（大小写不敏感）",
+     "example": "ALL",
+     "err": "无（非法值静默退 ALL）",
+     "effect": "决定本轮重算的落库侧（定额侧／工作量侧／两侧）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-02",
+   "name": "查询提取概览与 50% 阈值黄条警示",
+   "method": "POST",
+   "path": "/extract/overview.do",
+   "envelope": "BwResult<ExtractOverviewVO>{code,msg,data}，成功 code=「0」",
+   "auth": "仅登录态（bwTicket，web/src/config/index.js:72＋web/src/utils/request.js:38）；方法上仅 @PostMapping，连 @OperateLog 都没有（SwExtractController.java:80），无接口级权限注解",
+   "caller": "造价提取结果页概览区与黄条（web/src/api/extract.js:32-36，query 通道）",
+   "evidence": "SwExtractController#overview（test/src/main/java/com/bw/test/extract/controller/SwExtractController.java:80-87，类级路径 :34）",
+   "desc": "返回该工程定额／工作量条目计数、未取到编码占比与黄条警示；与 run.do 不同：不校验工程是否存在",
+   "resp_fields": "data{quotaRowCount,unmatchedCodeCount,unmatchedRatio,showYellowWarning,warningText,proposalRowCount,hasTechPlan}（ExtractOverviewVO.java:29/:32/:35/:38/:41/:44/:47）",
+   "err_impl": "code=「1」＋msg=工程ID不能为空（SwExtractAppService.java:596-598 → SwExtractController.java:84-86）；不存在工程＝全 0 概览不报错（对比 run 的 :231-234）；计数 DAO 空入参返回 0 不抛异常（SwQuotaItemServiceImpl.java:62-67、:76-81）；HTTP 401 未登录；代码无 403 分支",
+   "code_note": "以代码为准：unmatchedRatio 分母为 0 时恒 0.00（SwExtractAppService.java:609-614）；黄条阈值 WARNING_RATIO=50.00（:97），禁断 403/500",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/必填",
+     "rule": "@RequestParam(\"projectId\") 走 query 通道；仅非空校验（null 或 trim().isEmpty() → IllegalArgumentException(工程ID不能为空)）；不校验工程是否存在",
+     "source": "SwExtractController.java:81；SwExtractAppService.java:596-598（对比 :231-234）",
+     "req": "是",
+     "domain": "任意字符串；在册值命中真实计数，非在册值返回全 0",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "空串→code=「1」＋工程ID不能为空；整条缺失→HTTP 400；不存在→code=「0」＋全 0 概览",
+     "effect": "无（只读计数）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-03",
+   "name": "工作量条目页初始化（下拉数据源）",
+   "method": "POST",
+   "path": "/extract/proposal/index.do",
+   "envelope": "BwResult<Map>{code,msg,data}，成功 code=「0」；本仓可证内容仅 data.dicItems",
+   "auth": "仅登录态（bwTicket，web/src/config/index.js:72）；框架继承接口，本仓侧无权限注解可查",
+   "caller": "工作量条目页初始化 initSwProposalIndex({})（web/src/views/extract/result/index.vue:215；web/src/api/extract.js:78-82 走 JSON body）",
+   "evidence": "框架 ExtendController<SwProposalItem> 继承的通用 index，本仓无源码；本仓挂载点 SwProposalController 类级路径 /extract/proposal 与 AppService 绑定（test/src/main/java/com/bw/test/extract/controller/SwProposalController.java:36、:61-63），下拉数据源回调 SwProposalAppService#getDics（test/src/main/java/com/bw/test/extract/txn/SwProposalAppService.java:57-59）",
+   "desc": "框架页面初始化端点；本仓只提供字典回调，getDics 恒返回空列表（非 null），故前端 selectUpdate 不写入任何键",
+   "resp_fields": "data.dicItems＝[]（SwProposalAppService.java:57-59）；data 其余键由框架产出，本仓无源码不列",
+   "err_impl": "code=「0」成功（前端对失败静默吞掉不提示，web/src/views/extract/result/index.vue:213-218）；HTTP 401 未登录；403／业务失败映射本仓无源码，不列举",
+   "code_note": "框架继承 CRUD，本仓无源码＝只断本仓可证内容，禁臆测框架入参与错误码",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "Object/可选",
+     "rule": "前端上送空对象 {} 作 JSON body，无任何查询条件字段；框架通用 index 的完整入参契约本仓无源码，不臆测",
+     "source": "web/src/views/extract/result/index.vue:215；web/src/api/extract.js:78-82",
+     "req": "否",
+     "domain": "{}",
+     "example": "{}",
+     "err": "无本仓可证校验",
+     "effect": "无（只读初始化）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-04",
+   "name": "分页查询工作量条目",
+   "method": "POST",
+   "path": "/extract/proposal/load.do",
+   "envelope": "BwResult<PageResp<ProposalItemVO>>{code,msg,data}，成功 code=「0」；PageResp 可证字段＝items（List）＋count（long）",
+   "auth": "仅登录态（bwTicket）；方法为 @Override＋@PostMapping＋@OperateLog（SwProposalController.java:91-95），无接口级权限注解",
+   "caller": "工作量条目页 BwTable 列表区（web/src/components/system/BwTable/index.vue:289 上送 pageOffset、:305-306 读 items/count）",
+   "evidence": "SwProposalController#load 覆盖框架 ExtendController#load（test/src/main/java/com/bw/test/extract/controller/SwProposalController.java:91-105，类级路径 :36）",
+   "desc": "按 projectId/workItem 等条件分页查询 t_sw_proposal_item；workItem 走 like 模糊，其余为等值",
+   "resp_fields": "data{items[],count}；items 元素＝ProposalItemVO{id,workItem,keyword,workQty,workUnit,sourceText,dataIssue}（ProposalItemVO.java:23/:26/:29/:32/:35/:38/:41）",
+   "err_impl": "code=「1」＋msg=异常原文：不支持的排序字段: <原值>（SortParamSanitizer.java:103）、排序方向仅支持 asc / desc: <原值>（:91），排序非法时业务层不会被调用（正证 SwQuotaControllerTest.java:184-188）；HTTP 400＝@RequestBody 未标 required=false 的空请求体（SwProposalController.java:96；AppService 的 query==null 兜底 :500 HTTP 侧触发不到）；HTTP 401 未登录；代码无 403 分支",
+   "code_note": "以代码为准：类注释声明只上送 6 列不含 keyword（SwProposalController.java:69-71），实际 toProposalVO 仍赋值 keyword（SwExtractAppService.java:577）＝实现与注释漂移，断言以响应体实际字段面为准；禁断 403/500",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/可选",
+     "rule": "等值 t.project_id = #{projectId}，空串不参与条件；Java 层无校验，透传查询条件；前端由路由参数强制合并进条件",
+     "source": "SwProposalItem.java:37；SwProposalItem_SqlMap.xml:66-68；前端合并 web/src/views/extract/result/index.vue:328-332",
+     "req": "否",
+     "domain": "任意串（在册值命中该工程行；空串＝不参与条件＝跨工程并集）",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "无（不校验存在性）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "workItem",
+     "type": "String/可选",
+     "rule": "模糊过滤 t.work_item like concat('%', #{workItem}, '%')；无长度与正则校验（透传）；页面搜索项仅此一个文本框",
+     "source": "SwProposalItem.java:43；SwProposalItem_SqlMap.xml:72-74；搜索列 web/src/views/extract/result/custom.js:34-36",
+     "req": "否",
+     "domain": "任意串（含通配符字面量时按字面参与 like）",
+     "example": "${BWTEST_WORK_ITEM}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "id",
+     "type": "String/可选",
+     "rule": "等值 t.id = #{id}；前端不上送（列表列不含 id）",
+     "source": "SwProposalItem.java:34；SwProposalItem_SqlMap.xml:63-65；web/src/views/extract/result/custom.js:39-45",
+     "req": "否",
+     "domain": "t_sw_proposal_item.id",
+     "example": "（在册主键）",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sourceFileId",
+     "type": "String/可选",
+     "rule": "等值 t.source_file_id = #{sourceFileId}；前端不上送（内部字段）",
+     "source": "SwProposalItem.java:40；SwProposalItem_SqlMap.xml:69-71",
+     "req": "否",
+     "domain": "t_sw_project_file.id",
+     "example": "${BWTEST_SOURCE_FILE_ID}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer/可选",
+     "rule": "1-based 页码（框架 BaseModel 承载，经 condition.getPageOffset() 读取）；>1 时行偏移 (pageOffset-1)×pageSize 并忽略 beginNum；最终行偏移负数归 0，不透传负偏移给 LIMIT",
+     "source": "SwExtractAppService.java:541-542；PageParamSupport.java:52-60；LIMIT 拼接 SwProposalItem_SqlMap.xml:13-19",
+     "req": "否",
+     "domain": ">=1 的整数",
+     "example": "2",
+     "err": "无（归一处理）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer/可选",
+     "rule": "缺省 20（DEFAULT_PAGE_SIZE）；<1 归一为 20；>100 夹到上限 100（MAX_PAGE_SIZE），夹逼在 AppService 统一完成",
+     "source": "SwExtractAppService.java:531-544；常量 :103、:106；前端默认 web/src/views/extract/result/index.vue:91",
+     "req": "否",
+     "domain": "1..100（越界被归一）",
+     "example": "20",
+     "err": "无（归一处理）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortName",
+     "type": "String/可选",
+     "rule": "白名单＝SwProposalItem（含父类 BaseModel）反射字段名，命中后改写为 t.UPPER_SNAKE（如 rowNo → t.ROW_NO）；不命中抛 IllegalArgumentException(不支持的排序字段: 原值)，绝不透传到 Mapper（Mapper 侧为 ${sortName} 原样拼接）",
+     "source": "SwProposalController.java:99；SortParamSanitizer.java:96-107、字段集 :115-132；${} 拼接点 SwProposalItem_SqlMap.xml:22-31",
+     "req": "否",
+     "domain": "SwProposalItem 字段名",
+     "example": "rowNo",
+     "err": "白名单外→code=「1」＋不支持的排序字段: <原值>",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String/可选",
+     "rule": "仅允许 asc/desc（大小写不敏感、trim 后统一小写回写）；其它值抛 IllegalArgumentException(排序方向仅支持 asc / desc: 原值)",
+     "source": "SortParamSanitizer.java:88-94；调用点 SwProposalController.java:99；ORDER BY 拼接 SwProposalItem_SqlMap.xml:25",
+     "req": "否",
+     "domain": "asc／desc",
+     "example": "asc",
+     "err": "非法→code=「1」＋排序方向仅支持 asc / desc: <原值>",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-05",
+   "name": "定额条目页初始化（下拉数据源）",
+   "method": "POST",
+   "path": "/extract/quota/index.do",
+   "envelope": "BwResult<Map>{code,msg,data}，成功 code=「0」；本仓可证内容仅 data.dicItems",
+   "auth": "仅登录态（bwTicket）；框架继承，本仓侧无权限注解可查（类注释明确按钮权限需求未要求、本类不加按钮级权限注解，SwQuotaController.java:39-40）",
+   "caller": "定额条目页初始化 initSwQuotaIndex({})（web/src/views/extract/result/index.vue:202；web/src/api/extract.js:44-48）",
+   "evidence": "框架 ExtendController<SwQuotaItem> 继承的通用 index，本仓无源码；本仓挂载点 SwQuotaController 类级路径 /extract/quota 与 getBaseAppService() 绑定（test/src/main/java/com/bw/test/extract/controller/SwQuotaController.java:45、:62-64），下拉回调 SwExtractAppService#getDics（test/src/main/java/com/bw/test/extract/txn/SwExtractAppService.java:177-189）",
+   "desc": "返回定额页搜索区下拉数据源；本场景只有一项 name=sourceTable，values 为字典 SW_QUOTA_SOURCE 两码值",
+   "resp_fields": "data.dicItems＝[{name:sourceTable, values:[{value:TABLE_3A,label:设备检修单位工程估算表（表三甲）},{value:TABLE_3B,label:建筑修缮单位工程估算表（表三乙）}]}]（SwExtractAppService.java:177-189、dictValue 组装 :198-203）",
+   "err_impl": "code=「0」成功；HTTP 401 未登录；403／业务失败映射本仓无源码不列举；前端对字典失效静默不阻断（web/src/views/extract/result/index.vue:209-211）",
+   "code_note": "框架继承 CRUD，本仓无源码；字典键名须等于搜索列 prop（web/src/views/extract/result/custom.js:13-17），禁臆测框架其余 data 键",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "Object/可选",
+     "rule": "前端上送空对象 {} 作 JSON body；框架通用 index 的完整入参契约本仓无源码，不臆测",
+     "source": "web/src/views/extract/result/index.vue:202；web/src/api/extract.js:44-48",
+     "req": "否",
+     "domain": "{}",
+     "example": "{}",
+     "err": "无本仓可证校验",
+     "effect": "无（只读初始化）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-06",
+   "name": "分页查询定额条目",
+   "method": "POST",
+   "path": "/extract/quota/load.do",
+   "envelope": "BwResult<PageResp<QuotaItemVO>>{code,msg,data}，成功 code=「0」；PageResp 可证字段＝items（List）＋count（long）",
+   "auth": "仅登录态（bwTicket，web/src/config/index.js:72）；无接口级权限注解（SwQuotaController.java:94-98，菜单权限由 sw_extract 承载，菜单编码 docs/sql/04-menu.sql:61）",
+   "caller": "定额条目页 BwTable 列表区（web/src/components/system/BwTable/index.vue:289/:305-306）",
+   "evidence": "SwQuotaController#load 覆盖框架 ExtendController#load（test/src/main/java/com/bw/test/extract/controller/SwQuotaController.java:94-108，类级路径 :45）",
+   "desc": "按 projectId/sourceTable/quotaCode/itemName/rowNo/id 条件分页查询 t_sw_quota_item；quotaCode 精确等值、itemName 模糊",
+   "resp_fields": "data{items[],count}；items 元素＝QuotaItemVO{id,sourceTable,quotaCode,itemName,unit,quantity,repairFee,laborFee,machineFee,dataIssue}（QuotaItemVO.java:23/:26/:29/:32/:35/:38/:41/:44/:47/:50，不含 projectId/materialFee/totalFee/repairUnitPrice/rowNo 与审计字段）",
+   "err_impl": "code=「1」＋msg=不支持的排序字段: <原值>（SortParamSanitizer.java:103）／排序方向仅支持 asc / desc: <原值>（:91），注入串被拒时业务层 never() 调用（正证 SwQuotaControllerTest.java:105-115、:120-129、:135-144）；HTTP 400＝空请求体在 Spring 绑定阶段失败（SwQuotaController.java:99；AppService 兜底 :469 HTTP 侧触发不到）；HTTP 401 未登录；代码无 403 分支",
+   "code_note": "以代码为准：默认排序 ORDER BY t.row_no ASC, t.id ASC（SwQuotaItem_SqlMap.xml:28）；BR-002 的修缮单价只在表三乙并行读取但只作参考展示，响应面不含 repairUnitPrice，禁断 403/500",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/可选",
+     "rule": "等值 t.project_id = #{projectId}，空串不参与条件；Java 层无校验（透传）；前端强制合并路由 projectId",
+     "source": "SwQuotaItem.java:38；SwQuotaItem_SqlMap.xml:72-74；前端 web/src/views/extract/result/index.vue:328-332",
+     "req": "否",
+     "domain": "任意串",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "无（不校验存在性）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sourceTable",
+     "type": "String/可选",
+     "rule": "等值 t.source_table = #{sourceTable}；取值域＝字典 SW_QUOTA_SOURCE 的 TABLE_3A／TABLE_3B；后端不做枚举校验（透传），非法值只查不到数据",
+     "source": "SwQuotaItem.java:41；SwQuotaItem_SqlMap.xml:75-77；字典取值 SwExtractAppService.java:184-186；页面下拉 web/src/views/extract/result/custom.js:14",
+     "req": "否",
+     "domain": "TABLE_3A／TABLE_3B（码表外值不报错）",
+     "example": "TABLE_3A",
+     "err": "无（码表外值 count=0）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "quotaCode",
+     "type": "String/可选",
+     "rule": "精确等值 t.quota_code = #{quotaCode}（非模糊，BR-003 口径）；无长度与正则校验",
+     "source": "SwQuotaItem.java:44；SwQuotaItem_SqlMap.xml:78-80；搜索列 web/src/views/extract/result/custom.js:15",
+     "req": "否",
+     "domain": "t_sw_quota_item.quota_code 现存值（本表非唯一）",
+     "example": "${BWTEST_QUOTA_CODE}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "itemName",
+     "type": "String/可选",
+     "rule": "模糊 t.item_name like concat('%', #{itemName}, '%')；无校验",
+     "source": "SwQuotaItem.java:47；SwQuotaItem_SqlMap.xml:81-83；搜索列 web/src/views/extract/result/custom.js:16",
+     "req": "否",
+     "domain": "任意串",
+     "example": "${BWTEST_ITEM_KEYWORD}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "rowNo",
+     "type": "Integer/可选",
+     "rule": "等值 t.row_no = #{rowNo}（null 不参与条件）；前端不上送；QuotaItemVO 不含 rowNo，只能与库侧同条件行数对账",
+     "source": "SwQuotaItem.java:74；SwQuotaItem_SqlMap.xml:84-86",
+     "req": "否",
+     "domain": "整数行号",
+     "example": "1",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "id",
+     "type": "String/可选",
+     "rule": "等值 t.id = #{id}（非空才参与）；前端不上送",
+     "source": "SwQuotaItem.java:35；SwQuotaItem_SqlMap.xml:69-71",
+     "req": "否",
+     "domain": "t_sw_quota_item.id",
+     "example": "（在册主键）",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer/可选",
+     "rule": "1-based 页码（框架 BaseModel，经 getPageOffset() 读取）；>1 优先折算 (页码-1)×pageSize 并忽略 beginNum；页码停在第 1 页时 beginNum 作行偏移兜底；负数归 0",
+     "source": "SwExtractAppService.java:541-542；PageParamSupport.java:52-60；LIMIT 拼接 SwQuotaItem_SqlMap.xml:13-19",
+     "req": "否",
+     "domain": ">=1 的整数",
+     "example": "2",
+     "err": "无（归一处理）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer/可选",
+     "rule": "缺省 20；<1 → 20；>100 → 100（夹逼在 AppService 统一完成）",
+     "source": "SwExtractAppService.java:531-544；常量 :103、:106；页面 web/src/views/extract/result/index.vue:53",
+     "req": "否",
+     "domain": "1..100（越界被归一）",
+     "example": "20",
+     "err": "无（归一处理）",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortName",
+     "type": "String/可选",
+     "rule": "白名单＝SwQuotaItem（含父类）反射字段名，命中改写 t.UPPER_SNAKE；不命中抛 IllegalArgumentException(不支持的排序字段: ...)，不进 Mapper（Mapper 为 ${sortName} 拼接）",
+     "source": "SwQuotaController.java:102；SortParamSanitizer.java:96-107、:115-132；${} 拼接 SwQuotaItem_SqlMap.xml:22-31",
+     "req": "否",
+     "domain": "SwQuotaItem 字段名",
+     "example": "rowNo",
+     "err": "白名单外→code=「1」＋不支持的排序字段: <原值>",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String/可选",
+     "rule": "仅 asc／desc（大小写不敏感、回写小写）；否则抛 IllegalArgumentException(排序方向仅支持 asc / desc: ...)",
+     "source": "SortParamSanitizer.java:88-94；SwQuotaItem_SqlMap.xml:25",
+     "req": "否",
+     "domain": "asc／desc",
+     "example": "asc",
+     "err": "非法→code=「1」＋排序方向仅支持 asc / desc: <原值>",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m02-07",
+   "name": "查询未取到定额编码行清单",
+   "method": "POST",
+   "path": "/extract/quota/unmatchedCode.do",
+   "envelope": "BwResult<List<UnmatchedCodeVO>>{code,msg,data}，成功 code=「0」；无数据为空列表（非 null）",
+   "auth": "仅登录态（bwTicket）；方法上仅 @PostMapping（SwQuotaController.java:122），无接口级权限注解",
+   "caller": "造价提取结果页「未取到定额编码」弹窗（web/src/api/extract.js:66-70 走 params；弹窗表格显式关闭分页 :paging=\"false\"，web/src/views/extract/result/index.vue:105）",
+   "evidence": "SwQuotaController#unmatchedCode（test/src/main/java/com/bw/test/extract/controller/SwQuotaController.java:122-129，类级路径 :45）",
+   "desc": "返回该工程 quota_code IS NULL 的全量清单（无分页），口径与概览的 unmatchedCodeCount 一致",
+   "resp_fields": "data[]＝UnmatchedCodeVO{rowNo,sourceTable,itemName,unit,quantity,reason}（UnmatchedCodeVO.java:22/:25/:28/:31/:34/:37；reason 枚举 汇总行／无定额编码，判定 SwExtractAppService.java:988-993）",
+   "err_impl": "code=「1」＋msg=工程ID不能为空（SwExtractAppService.java:635-637 → SwQuotaController.java:126-128，Controller 仅捕获 IllegalArgumentException）；不校验工程是否存在（不存在＝code=「0」＋空列表，SwExtractAppService.java:639-643、SwQuotaItemServiceImpl.java:104-109）；HTTP 401 未登录；代码无 403 分支",
+   "code_note": "以代码为准：查询条件固定 project_id = ? AND quota_code IS NULL，无其它可选过滤（SwQuotaItem_SqlMap.xml:110-114）；禁断 403/500",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String/必填",
+     "rule": "@RequestParam(\"projectId\") 走 query 通道；非空校验 null 或 trim().isEmpty() → IllegalArgumentException(工程ID不能为空)；不校验工程是否存在",
+     "source": "SwQuotaController.java:123；SwExtractAppService.java:635-637；SQL SwQuotaItem_SqlMap.xml:110-114",
+     "req": "是",
+     "domain": "任意字符串",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "空串→code=「1」＋工程ID不能为空；整条缺失→HTTP 400；不存在→code=「0」＋data=[]",
+     "effect": "无（只读）"
+    }
+   ]
+  }
+ ],
+ "db": {
+  "ddl": "docs/itest/上游材料/表结构.md（§m02 工程造价信息提取，L181-272）",
+  "tables": [
+   {
+    "table": "t_sw_quota_item",
+    "role": "工程造价定额条目（唯一写入口＝API-m02-01 run.do；API-m02-06 分页读、API-m02-07 读 quota_code IS NULL 子集、API-m02-02 读两项计数）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键；API-m02-06 的 id 等值条件列"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程 ID（t_sw_project.id）；全部计数与分页查询的隔离维度"
+     },
+     {
+      "f": "source_table",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "来源表，字典 SW_QUOTA_SOURCE＝TABLE_3A 表三甲／TABLE_3B 表三乙（BR-001 取数范围）"
+     },
+     {
+      "f": "quota_code",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "定额编码（编制依据）；可空，未取到编码的行也落本表（BR-004）"
+     },
+     {
+      "f": "item_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "项目名称；API-m02-06 模糊条件列"
+     },
+     {
+      "f": "unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "单位（BR-002 提取字段）"
+     },
+     {
+      "f": "quantity",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "数量，数值格式异常时为 NULL 并标 data_issue"
+     },
+     {
+      "f": "repair_fee",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "合价-检修费-费用金额（BR-002 唯一参与合计的合价项）"
+     },
+     {
+      "f": "repair_unit_price",
+      "t": "DECIMAL(18,2)",
+      "req": "否",
+      "desc": "修缮单价，仅表三乙有值，只作参考展示不参与成本合计（BR-002；API-m02-06 响应面不含该列）"
+     },
+     {
+      "f": "row_no",
+      "t": "INT",
+      "req": "否",
+      "desc": "原表行号（可追溯）；本表默认排序键（SwQuotaItem_SqlMap.xml:28）"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "数据异常标注：数值格式异常／汇总行／无定额编码 等（BR-004）"
+     },
+     {
+      "f": "create_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "落库时间（run.do 本轮写入）"
+     }
+    ],
+    "keys": "无业务唯一键（表结构.md §m02：同 quota_code 允许多行并存，BR-003 要求同编码多行逐行保留，接口断言不得依赖唯一键报错）；索引 idx_project_id／idx_quota_code／idx_source_table"
+   },
+   {
+    "table": "t_sw_proposal_item",
+    "role": "技术实施方案工作量条目（唯一写入口＝API-m02-01 run.do 的 PROPOSAL 侧；API-m02-04 分页读、API-m02-02 读 proposalRowCount）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "主键；API-m02-04 的 id 等值条件列"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(40)",
+      "req": "是",
+      "desc": "所属工程 ID；重跑与清理主路径"
+     },
+     {
+      "f": "source_file_id",
+      "t": "VARCHAR(40)",
+      "req": "否",
+      "desc": "来源文件 ID（t_sw_project_file.id）；API-m02-04 的 sourceFileId 等值条件列"
+     },
+     {
+      "f": "work_item",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "工作事项（命中的标准作业库关键字对应事项）；API-m02-04 唯一模糊条件列"
+     },
+     {
+      "f": "keyword",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "命中关键字（BR-008 模糊匹配产物）；不成搜索列，但响应体含该字段"
+     },
+     {
+      "f": "work_qty",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "工作量数值；BR-007 数字与单位缺一即留空"
+     },
+     {
+      "f": "work_unit",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "单位（与 work_qty 成对，BR-007）"
+     },
+     {
+      "f": "source_text",
+      "t": "VARCHAR(1000)",
+      "req": "否",
+      "desc": "来源原文片段（可追溯）"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(200)",
+      "req": "否",
+      "desc": "数据异常标注（自由文本，DDL 注释举例「工作量缺失」）"
+     },
+     {
+      "f": "row_no",
+      "t": "INT",
+      "req": "否",
+      "desc": "原文序号，同一事项多次出现时区分（造数不得按 work_item 去重）"
+     }
+    ],
+    "keys": "无业务唯一键（表结构.md §m02：同一工作事项多次出现靠 row_no 区分，不得按 work_item 去重造数）；索引 idx_project_id／idx_source_file_id"
+   }
+  ],
+  "codes": [
+   {
+    "code": "SW_QUOTA_SOURCE＝TABLE_3A／TABLE_3B",
+    "src": "docs/itest/上游材料/表结构.md §m02 字典枚举（docs/sql/02-dict.sql:83-84）",
+    "use": "API-m02-05 下拉数据源逐项；API-m02-06 的 sourceTable 入参域（后端不校验枚举，码表外值只查不到数据）"
+   },
+   {
+    "code": "ExtractRunResp.status＝SUCCESS／PARTIAL／FAILED",
+    "src": "字段级参数契约表.md §m02 API-m02-01 响应字段行（判定 SwExtractAppService.java:273-281、常量 :82-88）",
+    "use": "API-m02-01 回执断言：failed==0→SUCCESS，failed>=executed→FAILED，否则 PARTIAL；非 SUCCESS 才有 failReason"
+   },
+   {
+    "code": "UnmatchedCodeVO.reason＝汇总行／无定额编码",
+    "src": "字段级参数契约表.md §m02 API-m02-07 响应字段行（判定 SwExtractAppService.java:988-993）",
+    "use": "API-m02-07 清单 reason 枚举逐项；BR-004 汇总行与小计行归入本清单"
+   }
+  ],
+  "data": [
+   {
+    "face": "被测库表结构与唯一键/索引真源",
+    "path": "docs/itest/上游材料/表结构.md（§m02，L181-272）"
+   },
+   {
+    "face": "业务实值（工程ID／定额编码／工作事项关键字）登记真源",
+    "path": "docs/itest/测试文档/全局数据.md 与 docs/itest/测试文档/测试数据构建.md（均不在盘＝同源缺口已留痕，缺陷 test-m03-02；本轮取值一律 ${BWTEST_*} 运行变量）"
+   },
+   {
+    "face": "预置只读数据（工程／造价文件）",
+    "path": "docs/sql/03-init-data.sql 与 m01 送审资料导入产物（本轮无落盘真值，禁凭业务常识猜补）"
+   }
+  ]
+ },
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m02-01",
+    "sids": [
+     "m02-s01",
+     "m02-s08"
+    ]
+   },
+   {
+    "api_id": "API-m02-02",
+    "sids": [
+     "m02-s02",
+     "m02-s08"
+    ]
+   },
+   {
+    "api_id": "API-m02-03",
+    "sids": [
+     "m02-s06"
+    ]
+   },
+   {
+    "api_id": "API-m02-04",
+    "sids": [
+     "m02-s05"
+    ]
+   },
+   {
+    "api_id": "API-m02-05",
+    "sids": [
+     "m02-s03"
+    ]
+   },
+   {
+    "api_id": "API-m02-06",
+    "sids": [
+     "m02-s04",
+     "m02-s08"
+    ]
+   },
+   {
+    "api_id": "API-m02-07",
+    "sids": [
+     "m02-s07",
+     "m02-s08"
+    ]
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m02-04",
+    "field": "id",
+    "reason": "未覆盖：列表列不含 id、前端不上送该键（web/src/views/extract/result/custom.js:39-45），无调用链证据可断；且缺在册主键真源（缺陷 test-m03-02）[m02]"
+   },
+   {
+    "api_id": "API-m02-06",
+    "field": "id",
+    "reason": "未覆盖：同 API-m02-04，定额页搜索列仅 sourceTable/quotaCode/itemName 三键（web/src/views/extract/result/custom.js:13-17），id 键无调用链证据；且缺在册主键真源（缺陷 test-m03-02）[m02]"
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m02-s01",
+   "name": "造价文件提取重算主链路（mode 等价类＋projectId 违例族＋回执三计数对账）",
+   "api_id": "API-m02-01",
+   "apis": [
+    "API-m02-01"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "projectId 必填、空串、不存在三类违例",
+    "mode 等价类（ALL／QUOTA／PROPOSAL／小写／缺省／非法）",
+    "回执六字段与 t_sw_quota_item 落库面自洽",
+    "status 与 failReason 一致性"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID}（运行变量注入；m01 侧已导入且按 BR-004 至少保留一份造价文件）；t_sw_quota_item／t_sw_proposal_item 该工程行数由本轮重算决定，业务实值无登记真源（缺陷 test-m03-02）",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 在 t_sw_project 在册且含可解析造价文件；本场景是 m02 唯一写入口，落库面可查（写接口用例单用例单跑）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL（query 通道，请求头 bwTicket）",
+   "expect_note": "断言面＝ExtractRunResp 六字段逐项＋t_sw_quota_item／t_sw_proposal_item 落库行数对账＋未登录与违例族文案，不只看包络码",
+   "cover": "单接口｜run.do 的 mode 等价类与 projectId 必填、空串、不存在违例，回执三计数与落库面自洽",
+   "restore": "重算会改写该工程定额与工作量条目；每条写用例收尾以 projectId=${BWTEST_PROJECT_ID}&mode=ALL 再跑一次使落库回到全量收敛态，禁手工 DELETE（业务唯一写入口＝本接口，API-m02-02～07 全为只读）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（在册）／P-NOT-EXIST-0001（不存在）／空串／整条缺失",
+     "derive": "契约表 §m02 API-m02-01 projectId 行：必填＋非空＋存在性两级校验（SwExtractController.java:58、SwExtractAppService.java:228-234）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL／QUOTA／quota（小写）／PROPOSAL／缺省／Quota2（非法）",
+     "derive": "契约表 API-m02-01 mode 行：trim().toUpperCase() 归一、非法值静默退 ALL（SwExtractAppService.java:971-980、常量 :73-79）"
+    },
+    {
+     "param": "业务实值来源",
+     "value": "${BWTEST_PROJECT_ID} 等运行期环境变量注入，不落盘",
+     "derive": "docs/itest/测试文档/全局数据.md 与 测试数据构建.md 不在盘＝同源缺口已留痕（缺陷 test-m03-02），取值域只回指契约表与表结构.md §m02，禁凭业务常识猜补"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "重算前取基线：POST /extract/overview.do?projectId=${BWTEST_PROJECT_ID}",
+     "expect": "code=「0」，data.quotaRowCount＝SELECT count(*) FROM t_sw_quota_item WHERE project_id='${BWTEST_PROJECT_ID}' 的行数（口径 SwQuotaItem_SqlMap.xml:117-119），data.unmatchedCodeCount＝同条件 AND quota_code IS NULL 的行数（:122-125）"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL",
+     "expect": "HTTP 200、code=「0」（BwResult.success 见 SwExtractController.java:61），data.projectId 逐字回填本次入参值（ExtractRunResp.java:24、赋值 SwExtractAppService.java:268）"
+    },
+    {
+     "no": 3,
+     "action": "查库核对回执：SELECT count(*) FROM t_sw_quota_item WHERE project_id='${BWTEST_PROJECT_ID}' AND quota_code IS NULL",
+     "expect": "data.unmatchedCodeCount＝该 SQL 行数（口径＝落库后重查该工程全量、非本次增量，ExtractRunResp.java:33、赋值 SwExtractAppService.java:265、SQL SwQuotaItem_SqlMap.xml:122-125）；data.quotaRowCount＝本轮落库定额条目数且含未取到编码的被排除行（ExtractRunResp.java:27、口径 :298/:341）"
+    },
+    {
+     "no": 4,
+     "action": "读回核对：POST /extract/quota/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}",
+     "expect": "code=「0」且 data.count＝库侧同条件 count(*)（countByExample 与 selectByPage 共用 SELECT_PARAMETER 条件段，SwQuotaItem_SqlMap.xml:229-232、:235-241）；items 元素键面＝id/sourceTable/quotaCode/itemName/unit/quantity/repairFee/laborFee/machineFee/dataIssue（QuotaItemVO.java:23-50）"
+    },
+    {
+     "no": 5,
+     "action": "核对回执状态面：读 run.do 的 data.status 与 data.failReason",
+     "expect": "data.status ∈ {SUCCESS, PARTIAL, FAILED}，判定口径 failed==0→SUCCESS、failed>=executed→FAILED、否则 PARTIAL（SwExtractAppService.java:273-281）；data.status=SUCCESS 时 data.failReason 为 null，非 SUCCESS 时取值为 未识别到设备检修/建筑修缮估（概、结）算表 或 项目建议书无法解析 或兜底文案（:282、常量 :91/:94、兜底 :953-963）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s01-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=ALL",
+     "expect": "HTTP 200＋code=「0」；data.projectId 逐字＝入参原值（ExtractRunResp.java:24）；data.unmatchedCodeCount＝t_sw_quota_item 中 project_id=入参 AND quota_code IS NULL 的行数（SwQuotaItem_SqlMap.xml:122-125）；data.quotaRowCount 与 data.proposalRowCount 为非负整数（ExtractRunResp.java:27/:30）"
+    },
+    {
+     "no": "m02-s01-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=quota（小写形态上送）",
+     "expect": "code=「0」；本轮 mode=quota 与 mode=QUOTA 两次回执的 data.quotaRowCount 相同——normalizeMode 做 trim().toUpperCase() 归一（SwExtractAppService.java:971-980）；data.projectId 仍逐字回填入参"
+    },
+    {
+     "no": "m02-s01-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（整条不上送 mode）",
+     "expect": "code=「0」；缺省 mode 的回执 data.quotaRowCount 与 c01 显式 mode=ALL 相同——mode 选填可 null，normalizeMode 将 null 归为 ALL（SwExtractAppService.java:971-980）"
+    },
+    {
+     "no": "m02-s01-c04",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=PROPOSAL",
+     "expect": "code=「0」；data.proposalRowCount＝本轮落库工作量条目数（ExtractRunResp.java:30、赋值 SwExtractAppService.java:270）＝SELECT count(*) FROM t_sw_proposal_item WHERE project_id=入参 的行数；data.status 按 failed/executed 判定（SwExtractAppService.java:273-281）"
+    },
+    {
+     "no": "m02-s01-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=（上送空串）&mode=ALL",
+     "expect": "HTTP 200＋code=「1」＋msg=工程ID不能为空——空串经 trim().isEmpty() 判定，不得断成工程不存在文案（SwExtractAppService.java:228-230）；调用前后 t_sw_quota_item 该工程行数相同（未进入落库分支）"
+    },
+    {
+     "no": "m02-s01-c06",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001&mode=ALL",
+     "expect": "HTTP 200＋code=「1」＋msg=工程不存在：P-NOT-EXIST-0001（全角冒号且拼入入参原值，SwExtractAppService.java:231-234）；禁断 403／500——本接口无权限注解、代码无 403 分支（契约表 §m02 API-m02-01 错误码枚举行）"
+    },
+    {
+     "no": "m02-s01-c07",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "mode=ALL（整条不上送 projectId 键）",
+     "expect": "HTTP 400 参数绑定失败——@RequestParam(\"projectId\") 未标 required=false，请求进不到方法体（契约表 §m02 API-m02-01 projectId 行、SwExtractController.java:58）；不落库"
+    },
+    {
+     "no": "m02-s01-c08",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=Quota2",
+     "expect": "code=「0」不报错：非 ALL/QUOTA/PROPOSAL 的取值静默退回 ALL 全量重算，回执 data.quotaRowCount 与 c01 相同（SwExtractAppService.java:971-980）；不得断 code=「1」"
+    },
+    {
+     "no": "m02-s01-c09",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，projectId=${BWTEST_PROJECT_ID}&mode=ALL",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94；键名口径 web/src/config/index.js:72）；不落库"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s02",
+   "name": "提取概览七字段与 50% 阈值黄条（分母归零、不校验工程存在性）",
+   "api_id": "API-m02-02",
+   "apis": [
+    "API-m02-02"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "projectId 必填与不校验存在性",
+    "三项计数与库侧同条件对账",
+    "unmatchedRatio 计算与分母为 0",
+    "showYellowWarning 与 warningText 联动",
+    "hasTechPlan 与工作量计数联动"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID}（在册，t_sw_quota_item 已有该工程条目，其中可含 quota_code 为 NULL 的行）；工程 ${BWTEST_PROJECT_ID_2} 用于隔离复核；无业务实值登记真源（缺陷 test-m03-02）",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 在册且已完成一轮提取（本场景只读，禁在此写库，落库面由 m02-s01 的 restore 保证为收敛态）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/overview.do?projectId=${BWTEST_PROJECT_ID}（query 通道，头 bwTicket，web/src/api/extract.js:32-36）",
+   "expect_note": "断言面＝ExtractOverviewVO 七个响应字段逐项对库核对（占比算法、黄条阈值、警示文案与 hasTechPlan 联动），不只看包络码",
+   "cover": "单接口｜概览三项计数与库侧对账、占比算法与分母归零、黄条阈值与警示文案联动，兼不校验存在性与必填违例族",
+   "restore": "本场景全为只读查询，无落库面需还原；执行顺序上排在 m02-s01 之后，复用其重算收敛态（禁在只读场景内插入写接口造数）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（在册）／P-NOT-EXIST-0001（不存在）／空串／整条缺失",
+     "derive": "契约表 §m02 API-m02-02 projectId 行：仅非空校验、不校验存在性（SwExtractController.java:81、SwExtractAppService.java:596-598）"
+    },
+    {
+     "param": "黄条阈值",
+     "value": "50.00（百分数，两位小数）",
+     "derive": "WARNING_RATIO=50.00（SwExtractAppService.java:97），判定 :617，占比计算 :609-614"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "取库侧独立基准：SELECT count(*) 三条 SQL——t_sw_quota_item 按 project_id、同条件 AND quota_code IS NULL、t_sw_proposal_item 按 project_id",
+     "expect": "三个基准行数记为 Q/U/P，作为后续断言的独立基准（SQL 口径 SwQuotaItem_SqlMap.xml:117-119、:122-125 与 SwProposalItem_SqlMap.xml:101-103）"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/overview.do?projectId=${BWTEST_PROJECT_ID}",
+     "expect": "code=「0」；data.quotaRowCount=Q、data.unmatchedCodeCount=U、data.proposalRowCount=P（赋值 SwExtractAppService.java:600/:601/:602）"
+    },
+    {
+     "no": 3,
+     "action": "核对占比与黄条：按 Q、U 复算期望占比与黄条位",
+     "expect": "data.unmatchedRatio＝(U/Q*100) 两位小数 HALF_UP，Q=0 时该值取 0.00（SwExtractAppService.java:609-614）；data.showYellowWarning＝(Q>0 且 data.unmatchedRatio>=50.00)（:617，阈值常量 :97）"
+    },
+    {
+     "no": 4,
+     "action": "核对警示文案与技术方案位",
+     "expect": "data.showYellowWarning=true 时 data.warningText＝本次有 {U} 行未取到定额编码，请核对表格结构（N 取 unmatchedCodeCount 原值，拼装 SwExtractAppService.java:619-621）；=false 时 data.warningText 为 null；data.hasTechPlan＝(P>0)（:623）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s02-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（在册，Q>0 且 U>0）",
+     "expect": "code=「0」；data.quotaRowCount＝库侧该工程行数、data.unmatchedCodeCount＝该工程 quota_code IS NULL 行数、data.proposalRowCount＝t_sw_proposal_item 该工程行数（SQL 口径 SwQuotaItem_SqlMap.xml:117-119/:122-125、SwProposalItem_SqlMap.xml:101-103）"
+    },
+    {
+     "no": "m02-s02-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（在册，U/Q 比值可复算）",
+     "expect": "code=「0」；data.unmatchedRatio＝(unmatchedCodeCount/quotaRowCount*100) 保留两位小数 HALF_UP（复算基准＝同接口 c01 的库侧行数，算法 SwExtractAppService.java:609-614）；data.showYellowWarning 与「quotaRowCount>0 且 unmatchedRatio>=50.00」一致（:617）"
+    },
+    {
+     "no": "m02-s02-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID_2}（第二个在册工程，用于工程隔离复核）",
+     "expect": "code=「0」；三项计数只按 ${BWTEST_PROJECT_ID_2} 统计＝库侧该工程三条 SQL 行数，且与 ${BWTEST_PROJECT_ID} 的概览三项计数互不污染（SQL 条件恒带 project_id=?，SwQuotaItem_SqlMap.xml:117-119、SwProposalItem_SqlMap.xml:101-103）；黄条位与该工程自身比值自洽（SwExtractAppService.java:617）"
+    },
+    {
+     "no": "m02-s02-c04",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001",
+     "expect": "HTTP 200＋code=「0」（本接口不校验工程是否存在，SwExtractAppService.java:596-598 对比 run.do 的 :231-234）；data 七字段为全 0 概览＝quotaRowCount/unmatchedCodeCount/proposalRowCount 均 0、unmatchedRatio=0.00、showYellowWarning=false、warningText=null、hasTechPlan=false（ExtractOverviewVO.java:29-47）"
+    },
+    {
+     "no": "m02-s02-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=（上送空串）",
+     "expect": "HTTP 200＋code=「1」＋msg=工程ID不能为空（SwExtractAppService.java:596-598 → SwExtractController.java:84-86）；不返回 data 对象"
+    },
+    {
+     "no": "m02-s02-c06",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "整条不上送 projectId 键",
+     "expect": "HTTP 400 参数绑定失败——@RequestParam(\"projectId\") required 默认 true（契约表 §m02 API-m02-02 projectId 行、SwExtractController.java:81）"
+    },
+    {
+     "no": "m02-s02-c07",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，projectId=${BWTEST_PROJECT_ID}",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；概览端点连 @OperateLog 都没有、无权限注解，禁断 403（SwExtractController.java:80）"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s03",
+   "name": "定额条目页初始化（字典 sourceTable 两码值逐项核对）",
+   "api_id": "API-m02-05",
+   "apis": [
+    "API-m02-05"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "请求体整体（空对象 {}）",
+    "data.dicItems 项数与 name 键名",
+    "values 码值与 label 文案",
+    "未登录违例"
+   ],
+   "data": "无造数需求：只读页面初始化端点，返回字典而非业务行；字典码值真源＝docs/sql/02-dict.sql:83-84 的 SW_QUOTA_SOURCE（表结构.md §m02 字典枚举）",
+   "precondition": "bwTicket 已登录；本接口为框架 ExtendController 继承的页面初始化端点，本仓无源码，只断本仓可证的 data.dicItems（无业务入参、无写库面）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/quota/index.do，请求体整体＝{}（JSON body，web/src/api/extract.js:44-48；调用点 web/src/views/extract/result/index.vue:202）",
+   "expect_note": "断言面＝data.dicItems 的项数、name 键名与 values 两码值文案（框架产出的其余 data 键本仓无源码＝不断）",
+   "cover": "单接口｜定额页下拉数据源逐项：dicItems 仅一项 sourceTable 与字典两码值文案，兼未登录与空体形态",
+   "restore": "只读初始化端点，无落库面需还原（禁在此场景造数）",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（前端 initSwQuotaIndex({}) 原样形态）",
+     "derive": "契约表 §m02 API-m02-05 行：前端上送空对象作 JSON body，框架入参契约本仓无源码不臆测（web/src/views/extract/result/index.vue:202）"
+    },
+    {
+     "param": "期望字典域",
+     "value": "TABLE_3A／TABLE_3B",
+     "derive": "SwExtractAppService.java:177-189 取字典 SW_QUOTA_SOURCE（dictValue 组装 :198-203），码值＝docs/sql/02-dict.sql:83-84"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /extract/quota/index.do，请求体整体＝{}",
+     "expect": "HTTP 200、code=「0」（契约表 §m02 API-m02-05 错误码枚举行：成功 code=「0」）"
+    },
+    {
+     "no": 2,
+     "action": "核对 data.dicItems 结构",
+     "expect": "data.dicItems 为数组且长度为 1，唯一元素 name＝sourceTable（组装 SwExtractAppService.java:177-189）"
+    },
+    {
+     "no": 3,
+     "action": "核对 values 两项码值与文案",
+     "expect": "values 长度=2，value 分别为 TABLE_3A 与 TABLE_3B，label 分别为 设备检修单位工程估算表（表三甲）与 建筑修缮单位工程估算表（表三乙）（字典取值 :184-186、前端同款文案映射 web/src/views/extract/result/custom.js:56-59）"
+    },
+    {
+     "no": 4,
+     "action": "核对键名与搜索列 prop 对齐：读取 web/src/views/extract/result/custom.js 搜索列定义",
+     "expect": "dicItems[].name 与定额页搜索列 prop 逐字相同（prop 定义 web/src/views/extract/result/custom.js:13-17），否则前端 selectUpdate 写不进键、下拉为空"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s03-c01",
+     "kind": "正常",
+     "params": "请求体整体={}（同前端 initSwQuotaIndex 形态）",
+     "expect": "HTTP 200＋code=「0」；data.dicItems 长度为 1 且 name=sourceTable，values 两项 value＝TABLE_3A／TABLE_3B（组装 SwExtractAppService.java:177-189、:198-203）"
+    },
+    {
+     "no": "m02-s03-c02",
+     "kind": "正常",
+     "params": "请求体整体={}，与 API-m02-03（/extract/proposal/index.do）同形态对照",
+     "expect": "本端点 dicItems 长度=1、proposal 端点 dicItems 长度=0——两侧 getDics 实现不同（SwExtractAppService.java:177-189 返回字典项、SwProposalAppService.java:57-59 返回空列表）；前端按 item.name→values 写入 selectUpdate（web/src/views/extract/result/index.vue:203-207）"
+    },
+    {
+     "no": "m02-s03-c03",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，请求体整体仍为 {}",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；框架侧 403／业务失败映射本仓无源码＝不断（契约表 §m02 API-m02-05 错误码枚举行）"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s04",
+   "name": "定额条目分页与筛选（pageSize 夹逼、排序白名单拒绝、等值与模糊口径）",
+   "api_id": "API-m02-06",
+   "apis": [
+    "API-m02-06"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "pageSize 缺省/小于 1/超上限夹逼",
+    "pageOffset 行偏移与页间不重叠",
+    "sourceTable 等值与字典域外",
+    "quotaCode 精确等值（BR-003）",
+    "itemName 模糊 like",
+    "rowNo 等值（响应面不回显，只与库侧对账）",
+    "sortName 白名单与 sortOrder 枚举",
+    "空请求体与未登录违例"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 的 t_sw_quota_item 行数 ≥21（不足时先按 m02-s01 的 run.do 重算补齐；BR-001 取数范围＝表三甲＋表三乙）；在册定额编码取 ${BWTEST_QUOTA_CODE}、项目名称子串取 ${BWTEST_ITEM_KEYWORD}",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 已完成提取落库且 t_sw_quota_item 该工程行数 ≥21，quota_code 存在非空与为 NULL 两类行（本场景只读，禁写库）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/quota/load.do，JSON body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}（@RequestBody SwQuotaItem）",
+   "expect_note": "断言面＝data.count 与库侧同条件 COUNT 对账＋items 行数与逐字段键面＋筛选语义（等值 vs 模糊）＋排序注入拒绝文案，不只看包络码",
+   "cover": "单接口｜定额分页夹逼与行偏移、默认排序、等值与模糊筛选语义，兼排序白名单拒绝与空体未登录违例",
+   "restore": "只读查询场景，无落库面需还原；行数前置由 m02-s01 的 run.do 重算保证（禁在只读场景内 INSERT 造数）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}",
+     "derive": "契约表 §m02 API-m02-06 projectId 行：等值、空串不参与条件（SwQuotaItem_SqlMap.xml:72-74）"
+    },
+    {
+     "param": "pageSize",
+     "value": "缺省／20／0／100／101",
+     "derive": "契约表 pageSize 行：缺省 20、<1 归一 20、>100 夹到 100（SwExtractAppService.java:531-544、常量 :103/:106）"
+    },
+    {
+     "param": "pageOffset",
+     "value": "1／2",
+     "derive": "1-based 页码，行偏移 (pageOffset-1)×pageSize（PageParamSupport.java:52-60）"
+    },
+    {
+     "param": "sourceTable",
+     "value": "TABLE_3A／TABLE_9Z（域外）",
+     "derive": "字典 SW_QUOTA_SOURCE 两码值（SwExtractAppService.java:184-186），后端不做枚举校验＝域外值只查不到数据（SwQuotaItem.java:41）"
+    },
+    {
+     "param": "quotaCode",
+     "value": "${BWTEST_QUOTA_CODE}（在册非空编码）",
+     "derive": "精确等值口径 BR-003＋SwQuotaItem_SqlMap.xml:78-80（非模糊）"
+    },
+    {
+     "param": "itemName",
+     "value": "${BWTEST_ITEM_KEYWORD}",
+     "derive": "模糊 like concat 拼接（SwQuotaItem_SqlMap.xml:81-83）"
+    },
+    {
+     "param": "rowNo",
+     "value": "1",
+     "derive": "等值 t.row_no（SwQuotaItem_SqlMap.xml:84-86）；QuotaItemVO 不含 rowNo，故只能与库侧同条件行数对账"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "取库侧独立基准：SELECT count(*) FROM t_sw_quota_item WHERE project_id='${BWTEST_PROJECT_ID}'，以及按 source_table='TABLE_3A'、quota_code='${BWTEST_QUOTA_CODE}'、item_name LIKE '%关键字%'、row_no=1 的同条件行数",
+     "expect": "六个基准计数登记为独立基准（SQL 条件段 SwQuotaItem_SqlMap.xml:67-88，与 countByExample 共段 :235-241），后续所有 count 断言只跟库侧比、不跟响应自算"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/quota/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}",
+     "expect": "code=「0」；data.count＝基准①；len(data.items)＝min(20, data.count)；items 默认行序＝ORDER BY t.row_no ASC, t.id ASC（SwQuotaItem_SqlMap.xml:28）"
+    },
+    {
+     "no": 3,
+     "action": "同一条件取 pageOffset=2 再调一次，比对两页 id 集合",
+     "expect": "code=「0」；第 2 页 items 的 id 与第 1 页无交集、行数＝min(20, count-20)（行偏移 (2-1)×20，PageParamSupport.java:52-60）"
+    },
+    {
+     "no": 4,
+     "action": "逐字段核对 items 元素键面（取第 1 页首行）",
+     "expect": "元素键＝id/sourceTable/quotaCode/itemName/unit/quantity/repairFee/laborFee/machineFee/dataIssue 十个（QuotaItemVO.java:23-50、赋值 SwExtractAppService.java:554-563）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s04-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=20",
+     "expect": "code=「0」；data.count＝库侧该工程 count(*)（countByExample 口径 SwQuotaItem_SqlMap.xml:229-232）；len(items)＝min(20,data.count) 且 items 逐行 source_table ∈ 字典两码值（QuotaItemVO.java:26）"
+    },
+    {
+     "no": "m02-s04-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=2&pageSize=20",
+     "expect": "code=「0」；第 2 页与第 1 页的 id 集合交集为空，行数＝min(20, data.count-20)（行偏移 (pageOffset-1)×pageSize，PageParamSupport.java:52-60）"
+    },
+    {
+     "no": "m02-s04-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（body 不含 pageSize 与 pageOffset）",
+     "expect": "code=「0」；len(items) ≤ 20 且 data.count 与 c01 相同——pageSize 未上送时取 DEFAULT_PAGE_SIZE=20（SwExtractAppService.java:531-544、常量 :103）"
+    },
+    {
+     "no": "m02-s04-c04",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=100",
+     "expect": "code=「0」；len(items) ≤ 100 且 data.count 与 c01 相同（上限 MAX_PAGE_SIZE 夹逼，SwExtractAppService.java:531-544、常量 :106）"
+    },
+    {
+     "no": "m02-s04-c05",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=0",
+     "expect": "code=「0」不报错；len(items) ≤ 20——pageSize<1 被归一为 20（SwExtractAppService.java:531-544），不得断成 code=「1」或 5xx"
+    },
+    {
+     "no": "m02-s04-c06",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=101",
+     "expect": "code=「0」；len(items) ≤ 100——pageSize>100 夹到上限 100，不透传 101 给 LIMIT（SwExtractAppService.java:531-544、常量 :106）"
+    },
+    {
+     "no": "m02-s04-c07",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sortName=xyzNotAField&sortOrder=asc",
+     "expect": "HTTP 200＋code=「1」＋msg=不支持的排序字段: xyzNotAField（SortParamSanitizer.java:103、调用点 SwQuotaController.java:102）；业务层与 Mapper 均不被调用（正证 SwQuotaControllerTest.java:105-115），${} 拼接不进 SQL"
+    },
+    {
+     "no": "m02-s04-c08",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sortName=rowNo&sortOrder=ascending",
+     "expect": "HTTP 200＋code=「1」＋msg=排序方向仅支持 asc / desc: ascending（SortParamSanitizer.java:88-94）；desc／DESC／两侧带空格的 desc 三种形态经 trim 后统一小写回写并放行（SortParamSanitizer.java:88-94）"
+    },
+    {
+     "no": "m02-s04-c09",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "不发送请求体（空 body，非 {}）",
+     "expect": "HTTP 400 在 Spring 参数绑定阶段失败——@RequestBody SwQuotaItem 未设 required=false（SwQuotaController.java:99）；AppService 的 query==null→new SwQuotaItem() 兜底 HTTP 侧触发不到（SwExtractAppService.java:469）"
+    },
+    {
+     "no": "m02-s04-c10",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，body 同 c01",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；本接口无接口级权限注解，禁断 403（SwQuotaController.java:94-98）"
+    },
+    {
+     "no": "m02-s04-c11",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sourceTable=TABLE_3A",
+     "expect": "code=「0」；items 每行 sourceTable＝TABLE_3A（等值条件 SwQuotaItem_SqlMap.xml:75-77）；data.count＝库侧同条件行数＝t_sw_quota_item 中 source_table='TABLE_3A' 的行数（BR-001 取数范围）"
+    },
+    {
+     "no": "m02-s04-c12",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&quotaCode=${BWTEST_QUOTA_CODE}",
+     "expect": "code=「0」；items 每行 quotaCode 逐字等于入参（精确等值、非模糊，BR-003；SwQuotaItem_SqlMap.xml:78-80）；data.count＝库侧同编码行数且 ≥1（同一编码在本表可多行并存＝本表无唯一键，表结构.md §m02）"
+    },
+    {
+     "no": "m02-s04-c13",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&itemName=${BWTEST_ITEM_KEYWORD}",
+     "expect": "code=「0」；items 每行 itemName 均包含入参子串（like concat('%',#{itemName},'%') 语义，SwQuotaItem_SqlMap.xml:81-83）；data.count＝库侧 LIKE 同条件行数"
+    },
+    {
+     "no": "m02-s04-c14",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sourceTable=TABLE_9Z（字典域外取值）",
+     "expect": "code=「0」＋data.count=0＋items 为空数组（后端不做枚举校验、条件透传，域外值只查不到数据，SwQuotaItem.java:41），不得断 code=「1」或 5xx"
+    },
+    {
+     "no": "m02-s04-c15",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&rowNo=1",
+     "expect": "code=「0」；data.count＝SELECT count(*) FROM t_sw_quota_item WHERE project_id=入参 AND row_no=1 的行数（等值条件 SwQuotaItem_SqlMap.xml:84-86）；items 元素无 rowNo 键（响应面止于 dataIssue，QuotaItemVO.java:50）"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s05",
+   "name": "工作量条目分页与关键字模糊（like 语义、跨工程空串条件、排序白名单）",
+   "api_id": "API-m02-04",
+   "apis": [
+    "API-m02-04"
+   ],
+   "uc": "UC-002 提取项目建议书项目信息",
+   "dims": [
+    "workItem 模糊 like 语义（含通配符不吞）",
+    "projectId 空串不参与条件＝跨工程并集",
+    "sourceFileId 等值回溯",
+    "pageOffset/pageSize 夹逼",
+    "sortName 白名单与 sortOrder 枚举",
+    "响应键面与类注释漂移（keyword 实际存在）",
+    "空请求体与未登录违例"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 的 t_sw_proposal_item 由 run.do 的 PROPOSAL 侧产出（BR-007：数字与单位同时存在才算完整命中，缺一即 work_qty/work_unit 留空并标 data_issue）；工作事项子串取 ${BWTEST_WORK_ITEM}、来源文件取 ${BWTEST_SOURCE_FILE_ID}",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 含项目建议书且 t_sw_proposal_item 该工程行数 ≥21（保证第 2 页可观察；不足＝先跑 m02-s01 的 run.do 重算补齐，仍不足按前置不满足记因，禁伪造行号造数）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/proposal/load.do，JSON body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}（@RequestBody SwProposalItem，SwProposalController.java:96）",
+   "expect_note": "断言面＝data.count 与库侧同条件 COUNT 对账＋items 七个响应键逐项＋like/等值筛选语义＋排序注入拒绝文案，不只看包络码",
+   "cover": "单接口｜工作量分页与关键字模糊口径、通配符不被吞、空串跨工程条件，兼排序白名单拒绝与未登录违例",
+   "restore": "只读查询场景，无落库面需还原；工作量行数前置由 m02-s01 的 run.do 重算保证（禁在只读场景内 INSERT 造数，本表无唯一键且同事项靠 row_no 区分＝表结构.md §m02）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}／空串（不参与条件）",
+     "derive": "契约表 §m02 API-m02-04 projectId 行：等值、空串不参与条件（SwProposalItem_SqlMap.xml:66-68）"
+    },
+    {
+     "param": "workItem",
+     "value": "${BWTEST_WORK_ITEM}／%（单个通配符字面量）",
+     "derive": "模糊 like concat('%',#{workItem},'%')（SwProposalItem_SqlMap.xml:72-74），无长度与正则校验＝通配符原样进模式"
+    },
+    {
+     "param": "sourceFileId",
+     "value": "${BWTEST_SOURCE_FILE_ID}",
+     "derive": "等值 t.source_file_id（SwProposalItem_SqlMap.xml:69-71），前端不上送的内部字段"
+    },
+    {
+     "param": "pageOffset／pageSize",
+     "value": "1／2；20／缺省／101",
+     "derive": "行偏移 (pageOffset-1)×pageSize（PageParamSupport.java:52-60）；pageSize 缺省 20、>100 夹到 100（SwExtractAppService.java:531-544）"
+    },
+    {
+     "param": "sortName／sortOrder",
+     "value": "rowNo／asc；xyzNotAField；ascending",
+     "derive": "白名单＝SwProposalItem 反射字段名（SortParamSanitizer.java:96-107、:115-132），方向仅 asc/desc（:88-94）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "取库侧独立基准：SELECT count(*) FROM t_sw_proposal_item WHERE project_id='${BWTEST_PROJECT_ID}'，以及同工程 AND work_item LIKE '%关键字%'、AND source_file_id='${BWTEST_SOURCE_FILE_ID}' 与全表 count(*) 四个基准",
+     "expect": "四个基准行数登记为独立基准（条件段 SwProposalItem_SqlMap.xml:61-76，与 countByExample 共段 :195-202），后续 count 断言只跟库侧比、不用响应自算"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/proposal/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}",
+     "expect": "code=「0」；data.count＝基准①；len(items)＝min(20,data.count)；items 元素键面＝id/workItem/keyword/workQty/workUnit/sourceText/dataIssue（ProposalItemVO.java:23-41、赋值 SwExtractAppService.java:575-581）"
+    },
+    {
+     "no": 3,
+     "action": "同条件取 pageOffset=2 比对两页 id 集合",
+     "expect": "code=「0」；两页 id 交集为空且第 2 页行数＝min(20, data.count-20)（行偏移 (pageOffset-1)×pageSize，PageParamSupport.java:52-60）"
+    },
+    {
+     "no": 4,
+     "action": "核对 BR-007 留空口径：取 items 中 workQty 为 null 的行",
+     "expect": "该行 workUnit 同为 null 或 dataIssue 标注工作量缺失——数字与单位须同时存在才算完整命中，缺一即该字段留空（需求 §6.1 BR-007；前端以「—」渲染 workQty 为 null 的行，web/src/views/extract/result/index.vue:93-95）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s05-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=20",
+     "expect": "code=「0」；data.count＝库侧该工程 count(*)（countByExample 口径 SwProposalItem_SqlMap.xml:189-193）；items 每行含 7 个键且 workQty 为 null 的行前端按「—」渲染（ProposalItemVO.java:32）"
+    },
+    {
+     "no": "m02-s05-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=2&pageSize=20",
+     "expect": "code=「0」；第 2 页与第 1 页 id 集合无交集、行数＝min(20, data.count-20)（PageParamSupport.java:52-60）；data.count 与 c01 相同"
+    },
+    {
+     "no": "m02-s05-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&workItem=${BWTEST_WORK_ITEM}",
+     "expect": "code=「0」；items 每行 workItem 均包含入参子串（like concat 语义，SwProposalItem_SqlMap.xml:72-74）；data.count＝库侧同条件 LIKE 行数（页面搜索区仅此一个文本框，custom.js:34-36）"
+    },
+    {
+     "no": "m02-s05-c04",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&workItem=%（单个通配符）",
+     "expect": "code=「0」不报错；data.count＝库侧 LIKE '%%%' 命中行数＝该工程 work_item 非 NULL 的行数（通配符经参数化绑定原样进入 concat 模式、不被转义，SwProposalItem_SqlMap.xml:72-74）"
+    },
+    {
+     "no": "m02-s05-c05",
+     "kind": "正常",
+     "params": "projectId=（上送空串）&pageOffset=1&pageSize=20",
+     "expect": "code=「0」；data.count＝t_sw_proposal_item 全表行数（跨工程并集）＞该工程单算的行数——空串不参与条件（SwProposalItem_SqlMap.xml:66-68），不得断成 code=「1」"
+    },
+    {
+     "no": "m02-s05-c06",
+     "kind": "正常",
+     "params": "sourceFileId=${BWTEST_SOURCE_FILE_ID}（不带 projectId）",
+     "expect": "code=「0」；data.count＝库侧 WHERE source_file_id=入参 的行数（等值条件 SwProposalItem_SqlMap.xml:69-71）；items 行数＝min(20,data.count)"
+    },
+    {
+     "no": "m02-s05-c07",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=101",
+     "expect": "code=「0」；len(items) ≤ 100 且 data.count 与 c01 相同（pageSize>100 夹到 MAX_PAGE_SIZE=100，SwExtractAppService.java:531-544、常量 :106）"
+    },
+    {
+     "no": "m02-s05-c08",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sortName=xyzNotAField&sortOrder=asc",
+     "expect": "HTTP 200＋code=「1」＋msg=不支持的排序字段: xyzNotAField（SortParamSanitizer.java:103、调用点 SwProposalController.java:99）；排序非法时业务层不会被调用（正证 SwQuotaControllerTest.java:184-188）"
+    },
+    {
+     "no": "m02-s05-c09",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sortName=rowNo&sortOrder=ASCX",
+     "expect": "HTTP 200＋code=「1」＋msg=排序方向仅支持 asc / desc: ASCX（SortParamSanitizer.java:88-94）；ASC／Desc 两种大小写形态经 trim 统一小写后放行"
+    },
+    {
+     "no": "m02-s05-c10",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "不发送请求体（空 body，非 {}）",
+     "expect": "HTTP 400 在 Spring 绑定阶段失败——@RequestBody SwProposalItem 未加 required=false（SwProposalController.java:96）；query==null→new SwProposalItem() 兜底仅进程内生效（SwExtractAppService.java:500）"
+    },
+    {
+     "no": "m02-s05-c11",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，body 同 c01",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；方法上为 @Override＋@PostMapping＋@OperateLog、无权限注解，禁断 403（SwProposalController.java:91-95）"
+    },
+    {
+     "no": "m02-s05-c12",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=20（核响应键面与类注释差异）",
+     "expect": "items 每行含 keyword 键（可为 null 但键必在）——实现 toProposalVO 仍赋值 keyword（SwExtractAppService.java:577），与类注释声明的 6 列不含 keyword 不一致（SwProposalController.java:69-71）＝以响应体实际键面为准，本轮按实现口径断言"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s06",
+   "name": "工作量条目页初始化（getDics 空列表与非 null 口径）",
+   "api_id": "API-m02-03",
+   "apis": [
+    "API-m02-03"
+   ],
+   "uc": "UC-002 提取项目建议书项目信息",
+   "dims": [
+    "请求体整体（空对象 {}）",
+    "data.dicItems 长度与 null 判定",
+    "与定额页字典项数对照",
+    "未登录违例"
+   ],
+   "data": "无造数需求：只读页面初始化端点；本仓只提供 getDics 回调（恒返回空列表），框架产出的其余 data 键本仓无源码＝不断",
+   "precondition": "bwTicket 已登录；本接口为框架 ExtendController<SwProposalItem> 继承的通用 index，本仓无源码，前置只需登录态（无业务入参、无写库面）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/proposal/index.do，请求体整体＝{}（JSON body，web/src/api/extract.js:78-82；调用点 web/src/views/extract/result/index.vue:215）",
+   "expect_note": "断言面＝data.dicItems 为空数组且非 null（本仓可证内容），前端静默不阻断口径与未登录 401，禁臆测框架其余字段",
+   "cover": "单接口｜工作量页下拉为空数组且非 null，与定额页恰一项字典对照，兼未登录与空体形态",
+   "restore": "只读初始化端点，无落库面需还原（禁在此场景造数）",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（前端 initSwProposalIndex({}) 原样形态）",
+     "derive": "契约表 §m02 API-m02-03 行：前端上送空对象作 JSON body，无查询条件字段（web/src/views/extract/result/index.vue:215）"
+    },
+    {
+     "param": "期望空列表",
+     "value": "data.dicItems=[]（长度 0，非 null）",
+     "derive": "SwProposalAppService.java:57-59 getDics 恒返回空列表（非 null）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /extract/proposal/index.do，请求体整体＝{}",
+     "expect": "HTTP 200、code=「0」（契约表 §m02 API-m02-03 错误码枚举行；前端对失败静默吞掉不提示，web/src/views/extract/result/index.vue:213-218）"
+    },
+    {
+     "no": 2,
+     "action": "核对 data.dicItems",
+     "expect": "data.dicItems 存在且为空数组（长度=0），不是 null（SwProposalAppService.java:57-59 返回 Collections 空列表语义）"
+    },
+    {
+     "no": 3,
+     "action": "前端消费面核对：按 item.name→values 遍历写 selectUpdate",
+     "expect": "长度为 0 的遍历不写入任何键、前端不报错（读取写法 web/src/views/extract/result/index.vue:203-207），与定额页 dicItems 长度=1 形成差异（SwExtractAppService.java:177-189）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s06-c01",
+     "kind": "正常",
+     "params": "请求体整体={}（同前端 initSwProposalIndex 形态）",
+     "expect": "HTTP 200＋code=「0」；data.dicItems 长度为 0 且不为 null（本仓 getDics 实现 SwProposalAppService.java:57-59）；框架其余 data 键不断（本仓无源码，契约表 §m02 API-m02-03 备注行）"
+    },
+    {
+     "no": "m02-s06-c02",
+     "kind": "正常",
+     "params": "请求体整体={}，与 API-m02-05（/extract/quota/index.do）逐项对照",
+     "expect": "本端点 dicItems 长度=0、定额页长度=1（name=sourceTable）——两页下拉数据源差异由各自 getDics 实现决定（SwProposalAppService.java:57-59 对比 SwExtractAppService.java:177-189）"
+    },
+    {
+     "no": "m02-s06-c03",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，请求体整体仍为 {}",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；框架侧 403／业务失败映射本仓无源码＝不断（契约表 §m02 API-m02-03 错误码枚举行）"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s07",
+   "name": "未取到定额编码清单（全量不分页、reason 枚举、与概览计数同口径）",
+   "api_id": "API-m02-07",
+   "apis": [
+    "API-m02-07",
+    "API-m02-02"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "projectId 必填、空串、不存在三态",
+    "无分页通道（pageOffset/pageSize 无效）",
+    "reason 枚举 汇总行／无定额编码",
+    "响应六字段键面与 quantity 可空",
+    "行数与概览 unmatchedCodeCount 同口径"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 的 t_sw_quota_item 同时存在 quota_code 为 NULL 与非 NULL 的行，且 NULL 行中含 data_issue 标注「汇总行」的行（BR-004：小计/合计/总计与只有项目名称的行不进定额条目、进本清单）",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 已完成提取落库且存在 quota_code IS NULL 的行（无此类行时清单为空数组，属合法态，由 c05 的不存在工程用例兜底）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/quota/unmatchedCode.do?projectId=${BWTEST_PROJECT_ID}（query 通道，头 bwTicket，web/src/api/extract.js:66-70）",
+   "expect_note": "断言面＝清单行数与库侧 quota_code IS NULL 行数、与概览 unmatchedCodeCount 同口径＋reason 两枚举逐项＋六字段键面＋三态入参文案，不只看包络码",
+   "cover": "多接口联动｜未取到清单全量不分页、reason 两枚举逐项，行数与概览 unmatchedCodeCount 同口径对账",
+   "restore": "只读查询场景，无落库面需还原；清单内容取自 m02-s01 重算后的收敛态（禁手工 UPDATE t_sw_quota_item 置空 quota_code 造数）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（在册且有未取到行）／P-NOT-EXIST-0001（不存在）／空串／整条缺失",
+     "derive": "契约表 §m02 API-m02-07 projectId 行：必填不校验存在性（SwQuotaController.java:123、SwExtractAppService.java:635-637）"
+    },
+    {
+     "param": "无分页入参",
+     "value": "pageOffset=1&pageSize=10（上送也不生效）",
+     "derive": "接口清单.md §m02：本端点无分页返回全量 List；前端弹窗显式关闭分页 :paging=false（web/src/views/extract/result/index.vue:105）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "取库侧独立基准：SELECT count(*) FROM t_sw_quota_item WHERE project_id='${BWTEST_PROJECT_ID}' AND quota_code IS NULL，并取 data_issue LIKE '%汇总行%' 的行数",
+     "expect": "两个基准行数登记为独立基准（清单口径 SQL SwQuotaItem_SqlMap.xml:110-114，计数口径 :122-125），后续行数断言只跟库侧比"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/quota/unmatchedCode.do?projectId=${BWTEST_PROJECT_ID}",
+     "expect": "code=「0」；data 为数组（空数据时长度=0 而非 null，SwExtractAppService.java:639-643、DAO 空入参返回空列表 SwQuotaItemServiceImpl.java:104-109）；len(data)＝基准①"
+    },
+    {
+     "no": 3,
+     "action": "对同一工程调 API-m02-02 POST /extract/overview.do?projectId=${BWTEST_PROJECT_ID} 比对计数",
+     "expect": "overview.data.unmatchedCodeCount＝本清单长度（两处共用同一 SQL 口径，SwQuotaItem_SqlMap.xml:122-125 与 :110-114 条件段一致）"
+    },
+    {
+     "no": 4,
+     "action": "逐项核对清单元素键面与 reason 取值",
+     "expect": "每项含 rowNo/sourceTable/itemName/unit/quantity/reason 六个键（UnmatchedCodeVO.java:22-37）；quantity 在该行数值格式异常时为 null（:34）；reason 取值 ∈ {汇总行, 无定额编码}（判定 SwExtractAppService.java:988-993）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s07-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（在册且含未取到编码行）",
+     "expect": "HTTP 200＋code=「0」；len(data)＝库侧 project_id=入参 AND quota_code IS NULL 的行数（SwQuotaItem_SqlMap.xml:110-114）；data 为数组非 null（SwExtractAppService.java:639-643）"
+    },
+    {
+     "no": "m02-s07-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&pageOffset=1&pageSize=10（清单长度 >10 时执行）",
+     "expect": "code=「0」；返回行数与不分页时相同（本接口无分页通道，DAO 查询无 LIMIT，SwQuotaItem_SqlMap.xml:110-114；前端弹窗 :paging=false，web/src/views/extract/result/index.vue:105）"
+    },
+    {
+     "no": "m02-s07-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（核 reason 枚举逐项）",
+     "expect": "每项 reason ∈ {汇总行, 无定额编码}；data_issue 含「汇总行」的行 reason=汇总行、其余（含 data_issue 为 null）落兜底文案 无定额编码（判定 SwExtractAppService.java:988-993）；reason=汇总行 的行数＝库侧 data_issue LIKE '%汇总行%' 行数（BR-004）"
+    },
+    {
+     "no": "m02-s07-c04",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（核六字段键面）",
+     "expect": "每项含 rowNo/sourceTable/itemName/unit/quantity/reason 六个键（UnmatchedCodeVO.java:22-37、赋值 SwExtractAppService.java:646-651）；sourceTable ∈ {TABLE_3A, TABLE_3B}（字典 SW_QUOTA_SOURCE）"
+    },
+    {
+     "no": "m02-s07-c05",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001",
+     "expect": "HTTP 200＋code=「0」＋data 为空数组（长度 0、非 null）——本接口不校验工程是否存在（SwExtractAppService.java:635-643），不得断 code=「1」或 403"
+    },
+    {
+     "no": "m02-s07-c06",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=（上送空串）",
+     "expect": "HTTP 200＋code=「1」＋msg=工程ID不能为空（SwExtractAppService.java:635-637 → SwQuotaController.java:126-128，Controller 仅捕获 IllegalArgumentException）"
+    },
+    {
+     "no": "m02-s07-c07",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "整条不上送 projectId 键",
+     "expect": "HTTP 400 参数绑定失败——@RequestParam(\"projectId\") required 默认 true（SwQuotaController.java:123、契约表 §m02 API-m02-07 projectId 行）"
+    },
+    {
+     "no": "m02-s07-c08",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "不带 bwTicket 请求头，projectId=${BWTEST_PROJECT_ID}",
+     "expect": "HTTP 401 未登录（bwTicket 缺失/过期口径＝web/src/utils/request.js:94）；方法上仅 @PostMapping、无权限注解，禁断 403（SwQuotaController.java:122）"
+    }
+   ]
+  },
+  {
+   "sid": "m02-s08",
+   "name": "提取落库与四个读接口的计数一致性（跨接口对账＋工程隔离＋BR-002 响应面）",
+   "api_id": "API-m02-01",
+   "apis": [
+    "API-m02-01",
+    "API-m02-02",
+    "API-m02-06",
+    "API-m02-07"
+   ],
+   "uc": "UC-001 提取估概结算书定额信息",
+   "dims": [
+    "run.do 回执与三个读接口计数同源",
+    "概览三项计数与分页 count 同口径",
+    "unmatchedCodeCount 与清单行数同口径",
+    "工程隔离（project_id 条件恒带）",
+    "BR-002 响应面不含修缮单价与合计列"
+   ],
+   "data": "两个在册工程 ${BWTEST_PROJECT_ID} 与 ${BWTEST_PROJECT_ID_2}，两者在 t_sw_quota_item／t_sw_proposal_item 均已有条目（无登记真源，取值＝${BWTEST_*} 运行变量，缺陷 test-m03-02）",
+   "precondition": "bwTicket 已登录；同时存在两个在册工程 ${BWTEST_PROJECT_ID} 与 ${BWTEST_PROJECT_ID_2} 且各自都有提取产物（与 m02-s01 单工程前置不同＝本场景前置需双工程，用于隔离核对）",
+   "request": "POST ${BWTEST_BASE_URL}/extract/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL → 依次 POST /extract/overview.do、/extract/quota/load.do、/extract/proposal/load.do、/extract/quota/unmatchedCode.do",
+   "expect_note": "断言面＝同一工程在四个读接口上的计数两两同源（写接口回执↔概览↔分页 count↔清单长度）＋另一工程计数零污染＋BR-002 响应字段面",
+   "cover": "多接口联动｜run 重算后概览、定额分页、工作量分页与未取到清单四路计数对账，兼工程隔离与响应字段面",
+   "restore": "本场景含 run.do 写腿：用例收尾以 projectId=${BWTEST_PROJECT_ID}&mode=ALL 再跑一次使落库回到全量收敛态，禁手工 DELETE（写入口唯一，读接口无写面）",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（被重算）；${BWTEST_PROJECT_ID_2}（隔离对照）；P-NOT-EXIST-0001（不存在）",
+     "derive": "契约表 §m02 API-m02-01 projectId 行（run 校验存在性）与 API-m02-02/06/07 各行（读接口不校验存在性）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL",
+     "derive": "两侧全量重算，保证四个读接口取到同一批数据（SwExtractAppService.java:971-980）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /extract/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL，记录回执三计数与 status",
+     "expect": "code=「0」；data.status ∈ {SUCCESS, PARTIAL, FAILED}（判定 SwExtractAppService.java:273-281）；data.unmatchedCodeCount＝该工程 quota_code IS NULL 行数（落库后重查该工程全量、非本次增量，ExtractRunResp.java:33、赋值 :265/:271）"
+    },
+    {
+     "no": 2,
+     "action": "POST /extract/overview.do?projectId=${BWTEST_PROJECT_ID}",
+     "expect": "overview.data.quotaRowCount＝run.data.unmatchedCodeCount 所在工程的库侧全量行数，且 overview.data.unmatchedCodeCount＝run.data.unmatchedCodeCount（两处共用 SwQuotaItem_SqlMap.xml:122-125 口径）"
+    },
+    {
+     "no": 3,
+     "action": "POST /extract/quota/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20} 与 POST /extract/proposal/load.do 同条件",
+     "expect": "quota/load 的 data.count＝overview.data.quotaRowCount、proposal/load 的 data.count＝overview.data.proposalRowCount（同为 countByExample 段：SwQuotaItem_SqlMap.xml:229-232、SwProposalItem_SqlMap.xml:189-193，与概览 SQL :117-119/:101-103 条件段一致）"
+    },
+    {
+     "no": 4,
+     "action": "POST /extract/quota/unmatchedCode.do?projectId=${BWTEST_PROJECT_ID} 比对长度",
+     "expect": "清单长度＝overview.data.unmatchedCodeCount＝run.data.unmatchedCodeCount（三路同源，SwQuotaItem_SqlMap.xml:110-114/:122-125）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m02-s08-c01",
+     "kind": "正常",
+     "params": "先 run.do projectId=${BWTEST_PROJECT_ID}&mode=ALL，再依次读 overview.do／quota/load.do／proposal/load.do／unmatchedCode.do 同工程",
+     "expect": "四路计数两两相等：overview.quotaRowCount＝quota/load.data.count＝库侧该工程 count(*)；overview.proposalRowCount＝proposal/load.data.count＝库侧该工程 count(*)；overview.unmatchedCodeCount＝unmatchedCode.do 返回长度（SQL 口径 SwQuotaItem_SqlMap.xml:117-119/:229-232/:122-114 与 SwProposalItem_SqlMap.xml:101-103/:189-193）"
+    },
+    {
+     "no": "m02-s08-c02",
+     "kind": "正常",
+     "params": "run.do 前后各调一次 overview.do?projectId=${BWTEST_PROJECT_ID_2}（未被重算的工程）",
+     "expect": "两次概览的 quotaRowCount／unmatchedCodeCount／proposalRowCount 三项数值完全相同（SQL 条件恒带 project_id=?，SwQuotaItem_SqlMap.xml:117-119/:122-125、SwProposalItem_SqlMap.xml:101-103），跨工程零污染"
+    },
+    {
+     "no": "m02-s08-c03",
+     "kind": "正常",
+     "params": "run.do projectId=${BWTEST_PROJECT_ID}&mode=ALL 的回执与 overview.do 对账",
+     "expect": "run.data.unmatchedCodeCount＝overview.data.unmatchedCodeCount（run 侧口径＝落库后重查该工程全量、非本次增量，ExtractRunResp.java:33、赋值 SwExtractAppService.java:265/:271）；run.data.projectId 逐字回填入参（:268）"
+    },
+    {
+     "no": "m02-s08-c04",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "对 P-NOT-EXIST-0001 依次调 overview.do 与 unmatchedCode.do（不调 run.do）",
+     "expect": "overview 返回 code=「0」＋三项计数 0 与 unmatchedRatio=0.00（SwExtractAppService.java:596-598、:609-614），unmatchedCode 返回 code=「0」＋空数组（:639-643），两路口径一致；run.do 对同一入参则返回 code=「1」＋工程不存在：P-NOT-EXIST-0001（对比 :231-234）"
+    },
+    {
+     "no": "m02-s08-c05",
+     "kind": "正常",
+     "params": "quota/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20}（核 BR-002 响应字段面）",
+     "expect": "items 每行含 repairFee 但不含 materialFee／totalFee／repairUnitPrice／rowNo／projectId 五个键（QuotaItemVO 赋值面止于 dataIssue，QuotaItemVO.java:23-50、赋值 SwExtractAppService.java:554-563）＝表三乙修缮单价只作参考展示、不参与成本合计（需求 §6.1 BR-002）"
+    }
+   ]
+  }
+ ]
+}
