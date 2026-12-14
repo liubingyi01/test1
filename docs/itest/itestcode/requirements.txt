@@ -1,0 +1,7 @@
+pytest>=7.0
+requests>=2.25
+urllib3
+PyMySQL>=1.0
+PyExecJS>=1.5.1
+gmssl>=3.2.2
+openpyxl>=3.0
