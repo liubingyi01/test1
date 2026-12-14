@@ -1,0 +1,2389 @@
+{
+ "module": {
+  "id": "m03",
+  "name": "标准作业条目匹配"
+ },
+ "overview": {
+  "scope": "m03 标准作业条目匹配全部 20 个在册端点（API-m03-01～API-m03-20，后端包 com.bw.test.matchjob）",
+  "notes": "本轮为设计轮＋脚本轮，未含真实执行结果：运行机器缺凭据文件 ~/.config/itest/test1.env、缺被测服务构建产物与 redis/bash，managed 托管入口无法在本机起服务（详见 LARI-29 收口评论）。口径约定：① 包络 BwResult{code,msg,data}，成功 code=\"0\"、业务失败 code=\"1\" 且 HTTP 仍 200（取证＝字段级参数契约表.md §〇 成功码/失败码行），全模块禁断 403/500；② 分页只有 pageOffset（1 起）+pageSize（钳制 ≤100），无 pageNo（§〇 分页 m01~m05 行）；③ 只读拒绝端点无成功分支，cases[].kind=正常＝契约声明的唯一可达业务分支（固定拒绝文案），kind=异常＝请求形态违例（未标 required=false 的 @RequestBody 空 body → HTTP 400，取证＝§〇 请求编码行）；④ 真实业务值（工程ID/定额编码等）无登记真源：docs/itest/测试文档/测试数据构建.md 与 docs/itest/测试文档/全局数据.md 均不在盘（缺陷 test-m03-02），参数取值以 ${BWTEST_*} 运行变量占位，取值域与长度边界一律指回契约表与表结构.md §m03，禁凭业务常识猜补；⑤ 测试策略页签缺失（docs/itest/测试文档/md/测试策略/ 不在盘＝闸③输入缺口，缺陷 test-m03-01），本轮用例按契约表＋测试策略.md 三条人工规则设计，未按策略页签设计。",
+  "req_basis": "docs/requirements/LARI-5/03-标准作业条目匹配.md（@2c8b65d7d30cdac799cbd50de2fc9af8496f12ae）",
+  "req_label": "docs/requirements/LARI-5/03-标准作业条目匹配.md（§4.1 用例清单＋§6.1 业务规则）",
+  "strategy_tab": {
+   "path": "docs/itest/测试文档/md/测试策略/（缺失：目录不在盘，闸③输入缺口）",
+   "note": "在册测试策略.md 仅 147 字节三条人工规则，无 m03 页签；缺陷 test-m03-01"
+  },
+  "main_tables": "t_sw_job_match（匹配结果）／t_sw_std_job_ref（标准作业条目只读映射）／t_sw_std_job_keyword（关键字库）",
+  "baseline_commit": "5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§m03）＋docs/itest/上游材料/字段级参数契约表.md（§m03）",
+  "req_items": [
+   {
+    "uc": "UC-001",
+    "name": "按定额编码匹配标准作业条目",
+    "sids": [
+     "m03-s01",
+     "m03-s02",
+     "m03-s03",
+     "m03-s07",
+     "m03-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-002",
+    "name": "按技术实施方案匹配工作量",
+    "sids": [
+     "m03-s01",
+     "m03-s03",
+     "m03-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "UC-003",
+    "name": "查看未匹配条目清单",
+    "sids": [
+     "m03-s05"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m03-01",
+   "name": "新增匹配结果（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/add.do",
+   "envelope": "{code,msg,data}，data 恒 null（无 BwResult.success 分支）",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（web/src/api/matchjob.js、web/src/views/matchjob/** 全量 grep 无该路径引用）",
+   "evidence": "SwJobMatchController#add（test/src/main/java/com/bw/test/matchjob/controller/SwJobMatchController.java:91，方法体 :92）",
+   "desc": "入参被方法体整体忽略，唯一可达响应为固定拒绝文案",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋msg=匹配结果仅由 /matchjob/run.do 重算写入，不支持单行新增/修改/删除（文案 SwJobMatchController.java:161，判定行 :160-162），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径，不得断 403/500",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch",
+     "rule": "@RequestBody 未标 required=false → 空 body 走 §〇 的 HTTP 400 路径；有 body 时入参被整体忽略，无 @Valid、无判空",
+     "source": "SwJobMatchController.java:91（签名）、:92（方法体）",
+     "req": "是（形态要求）",
+     "domain": "任意 SwJobMatch JSON 或 {}",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇 请求编码行）",
+     "effect": "无（不写库）"
+    },
+    {
+     "field": "请求体内任意业务字段",
+     "type": "String 等实体字段",
+     "rule": "不校验、不落库、不进入任何 SQL",
+     "source": "SwJobMatchController.java:92、:160-162；实体 SwJobMatch.java:40-120",
+     "req": "否",
+     "domain": "id/projectId/matchStatus 等",
+     "example": "{\"projectId\":\"x\"}",
+     "err": "无（不参与校验）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-02",
+   "name": "保存匹配结果（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/save.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwJobMatchController#save（SwJobMatchController.java:103，方法体 :104）",
+   "desc": "本模块唯一写入口是 /matchjob/run.do，本端点固定拒绝",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋同 API-m03-01 固定文案（SwJobMatchController.java:161），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch（形参 mainModel）",
+     "rule": "入参被方法体整体忽略，方法体只有 return readOnlyRejected();",
+     "source": "SwJobMatchController.java:103、:104",
+     "req": "是（形态要求）",
+     "domain": "任意 SwJobMatch JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-03",
+   "name": "删除匹配结果（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/delete.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwJobMatchController#delete（SwJobMatchController.java:115，方法体 :116）",
+   "desc": "id 不校验（是否存在、是否属于本工程均不看），删除 SQL 不会被触达",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwJobMatchController.java:161），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch",
+     "rule": "入参被方法体整体忽略",
+     "source": "SwJobMatchController.java:115、:116",
+     "req": "是（形态要求）",
+     "domain": "任意 SwJobMatch JSON",
+     "example": "{\"id\":\"x\"}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "rule": "不校验存在性；删除 SQL（SwJobMatch_SqlMap.xml:222）不会被触达",
+     "source": "SwJobMatchController.java:116；SwJobMatch.java:40",
+     "req": "否",
+     "domain": "任意串",
+     "example": "任意主键",
+     "err": "无",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-04",
+   "name": "批量删除匹配结果（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/deleteBatch.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwJobMatchController#deleteBatch（SwJobMatchController.java:127，方法体 :128）",
+   "desc": "入参类型为框架 com.bw.core.dto.IdsReq（jar 不在本仓，内部字段构成未取证）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwJobMatchController.java:161），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "com.bw.core.dto.IdsReq",
+     "rule": "入参被整体忽略：无 ID 个数上限、无逐个存在性校验；框架类内部字段未取证",
+     "source": "SwJobMatchController.java:127、:128；同型签名 SwStdJobRefController.java:5、:109",
+     "req": "是（形态要求）",
+     "domain": "未证实（框架 jar）",
+     "example": "{\"ids\":[]}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-05",
+   "name": "匹配结果编辑初始化（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/edit.do",
+   "envelope": "{code,msg,data}，data 恒 null（不返回框架 edit 的 item/dicItems）",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwJobMatchController#edit（SwJobMatchController.java:139，方法体 :140）",
+   "desc": "不返回编辑初始化结构",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwJobMatchController.java:161），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch",
+     "rule": "入参被方法体整体忽略，不参与任何校验",
+     "source": "SwJobMatchController.java:139、:140",
+     "req": "是（形态要求）",
+     "domain": "任意 SwJobMatch JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-06",
+   "name": "更新匹配结果（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/update.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwJobMatchController#update（SwJobMatchController.java:151，方法体 :152）",
+   "desc": "选择性更新 SQL（SwJobMatch_SqlMap.xml:252）不会被触达",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwJobMatchController.java:161），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch（形参 mainModel）",
+     "rule": "入参被方法体整体忽略",
+     "source": "SwJobMatchController.java:151、:152",
+     "req": "是（形态要求）",
+     "domain": "任意 SwJobMatch JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-07",
+   "name": "触发作业匹配（按工程重算，先删后插）",
+   "method": "POST",
+   "path": "/matchjob/run.do",
+   "envelope": "{code,msg,data}，data=MatchRunResp{projectId,matchedCount,unmatchedCount,multiCandidateCount,status,failReason}",
+   "auth": "bwTicket 登录态，无接口级权限注解；另有 @OperateLog(code=swJobMatchRun, riskLevel=MID)（SwJobMatchController.java:181-183）",
+   "caller": "前端 web/src/api/matchjob.js:18（runMatch，query 传参）；页面 web/src/views/matchjob/result/index.vue:269",
+   "evidence": "SwJobMatchController#run（SwJobMatchController.java:184-186）；SwJobMatchAppService#matchAll（SwJobMatchAppService.java:232-284，@Transactional @:231）",
+   "desc": "本模块唯一写入口：同一事务先 deleteByProjectId 再分批 batchInsert，重复调用结果一致",
+   "resp_fields": "data.matchedCount＋data.unmatchedCount＝本轮落库行数；data.multiCandidateCount＝candidate_count>1 的行数；status 恒 SUCCESS、failReason 恒 null（RUN_FAILED 常量全模块无写入点，SwJobMatchAppService.java:104）",
+   "err_impl": "code=\"1\"＋msg=工程ID不能为空（:233-235）／工程不存在：<projectId>（全角冒号，:236-239）／标准作业价库不可用，匹配未执行（:248-252）／标准作业库不可用，工作量匹配未执行（仅 mode=PROPOSAL，:110、:250），均 HTTP 200",
+   "code_note": "以代码为准：mode 非法值静默退回 ALL 不报错；工作量侧文案比需求 §6.2 多「工作量匹配」四字（docs/requirements/LARI-5/03-标准作业条目匹配.md:242），逐字断言以代码为准",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "@RequestParam 必填（query string）；null 或 trim().isEmpty() → 工程ID不能为空；按 ID 查不到工程 → 工程不存在：<projectId>",
+     "source": "SwJobMatchController.java:184；SwJobMatchAppService.java:233-235、:236-239",
+     "req": "是",
+     "domain": "t_sw_project 在册 ID（表结构无长度校验）",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "code=\"1\"＋工程ID不能为空／工程不存在：…",
+     "effect": "按 project_id 先删后插 t_sw_job_match"
+    },
+    {
+     "field": "mode",
+     "type": "String",
+     "rule": "选填可 null；ALL/QUOTA/PROPOSAL，trim().toUpperCase() 后仅 QUOTA/PROPOSAL 保留，其它任意值静默退回 ALL（大小写不敏感）",
+     "source": "SwJobMatchController.java:185；SwJobMatchAppService.java:826-835、:241",
+     "req": "否",
+     "domain": "ALL/QUOTA/PROPOSAL（含非法值）",
+     "example": "quota",
+     "err": "无（非法值不报错）",
+     "effect": "决定重算来源面（定额/工作量）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-08",
+   "name": "匹配结果分页查询",
+   "method": "POST",
+   "path": "/matchjob/match/load.do",
+   "envelope": "{code,msg,data}，data=PageResp{items,count}",
+   "auth": "bwTicket 登录态；@OperateLog(code=swJobMatchLoad, riskLevel=LOW)（SwJobMatchController.java:223-225）",
+   "caller": "bw-table 直连 web/src/views/matchjob/result/index.vue:42（定额页签）、:91（工作量页签）；api 封装 web/src/api/matchjob.js:42",
+   "evidence": "SwJobMatchController#load（SwJobMatchController.java:226-235）；SwJobMatchAppService#loadMatches（:503-520）",
+   "desc": "白名单式 <if> 条件拼接；未列入下表的上送键不参与过滤",
+   "resp_fields": "data.items[]=JobMatchVO{id,sourceType,sourceCode,sourceName,sourceQty,sourceUnit,matchStatus,jobName,candidateCount,matchedKeyword,unmatchReason,dataIssue}（投影 SwJobMatchAppService.java:695-709，不上送 projectId/sourceId/jobId/jobUnit/四维基准/candidateIds/审计字段）；data.count＝同条件 countByExample",
+   "err_impl": "code=\"1\"＋msg=不支持的排序字段: <sortName>（SortParamSanitizer.java:103）／排序方向仅支持 asc / desc: <sortOrder>（:91）；无数据＝items=[] 且 count=0，code 仍 \"0\"",
+   "code_note": "以代码为准：默认排序 t.source_type ASC, t.source_name ASC, t.id ASC（SwJobMatch_SqlMap.xml:31）；jsdoc 里的 pageNo 是错的（web/src/api/matchjob.js:38）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "选填，等值 t.project_id；null/空串不参与拼接（跨工程查询）",
+     "source": "SwJobMatchController.java:226；SwJobMatch_SqlMap.xml:83-85",
+     "req": "否",
+     "domain": "任意串",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sourceType",
+     "type": "String",
+     "rule": "选填，等值 t.source_type；字典 SW_MATCH_SOURCE=QUOTA/PROPOSAL，SQL 层不校验合法性",
+     "source": "SwJobMatch_SqlMap.xml:86-88；SwJobMatchAppService.java:89/92；docs/sql/02-dict.sql:100-101",
+     "req": "否",
+     "domain": "QUOTA/PROPOSAL（码表外值可上送）",
+     "example": "QUOTA",
+     "err": "码表外值只是查不到数据，不报错",
+     "effect": "无"
+    },
+    {
+     "field": "matchStatus",
+     "type": "String",
+     "rule": "选填，等值 t.match_status；字典 SW_MATCH_STATUS=MATCHED/UNMATCHED，不校验合法性",
+     "source": "SwJobMatch_SqlMap.xml:89-91；docs/sql/02-dict.sql:107-108",
+     "req": "否",
+     "domain": "MATCHED/UNMATCHED",
+     "example": "MATCHED",
+     "err": "码表外值不报错",
+     "effect": "无"
+    },
+    {
+     "field": "sourceCode",
+     "type": "String",
+     "rule": "选填，等值 t.source_code（前端「定额编码」搜索项）",
+     "source": "SwJobMatch_SqlMap.xml:92-94；web/src/views/matchjob/result/custom.js:16",
+     "req": "否",
+     "domain": "定额编码串",
+     "example": "${BWTEST_QUOTA_CODE}",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "sourceName",
+     "type": "String",
+     "rule": "选填，模糊 like concat('%',#{sourceName},'%')，未转义 % 与 _",
+     "source": "SwJobMatch_SqlMap.xml:95-97",
+     "req": "否",
+     "domain": "任意串（含通配符时按 MySQL 语义生效）",
+     "example": "变电站",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "candidateMoreThanOne",
+     "type": "Boolean",
+     "rule": "仅 true 生效→追加 t.candidate_count > 1；false/null 不追加；查询专用扩展位，不是数据库列",
+     "source": "SwJobMatch_SqlMap.xml:101-103；SwJobMatch.java:108",
+     "req": "否",
+     "domain": "true/false/null",
+     "example": "true",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "rule": "选填，等值 t.id（框架通用条件，页面未使用）",
+     "source": "SwJobMatch_SqlMap.xml:80-82",
+     "req": "否",
+     "domain": "主键串",
+     "example": "任意",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "jobId",
+     "type": "String",
+     "rule": "选填，等值 t.job_id（框架通用条件，页面未使用）",
+     "source": "SwJobMatch_SqlMap.xml:98-100",
+     "req": "否",
+     "domain": "主键串",
+     "example": "任意",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "1 起页码；<1 归一为第 1 页（行偏移 0）；无 pageNo",
+     "source": "PageParamSupport.java:52-60；SwJobMatchAppService.java:684-685",
+     "req": "否",
+     "domain": ">=1 整数（含 0/负数越界值）",
+     "example": "1",
+     "err": "非整数走 §〇 绑定失败（HTTP 400）",
+     "effect": "无"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "空或 <1 → 20；>100 → 夹到 100（夹逼而非报错）",
+     "source": "SwJobMatchAppService.java:675-682（常量 :116/:119）",
+     "req": "否",
+     "domain": "1~100（含 0/101/1000 越界值）",
+     "example": "20",
+     "err": "越界不报错",
+     "effect": "无"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "须命中 SwJobMatch（含父类）字段名并改写为 t.UPPER_SNAKE 才拼进 ORDER BY；不命中→整个请求失败，不退化默认排序；空值走默认排序",
+     "source": "SortParamSanitizer.java:96-106、:115-131；SwJobMatch_SqlMap.xml:25-33",
+     "req": "否",
+     "domain": "实体字段名／非白名单串",
+     "example": "sourceType",
+     "err": "code=\"1\"＋不支持的排序字段: <sortName>",
+     "effect": "无"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "仅 asc/desc（大小写不敏感，归一小写），其它值整个请求失败",
+     "source": "SortParamSanitizer.java:88-94",
+     "req": "否",
+     "domain": "asc/desc/其它",
+     "example": "asc",
+     "err": "code=\"1\"＋排序方向仅支持 asc / desc: <sortOrder>",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-09",
+   "name": "匹配结果查询区初始化（下拉字典）",
+   "method": "POST",
+   "path": "/matchjob/match/index.do",
+   "envelope": "{code,msg,data}，data=Map，读 data.dicItems",
+   "auth": "bwTicket 登录态；@OperateLog(code=swJobMatchIndex, riskLevel=LOW)",
+   "caller": "web/src/api/matchjob.js:30；页面 web/src/views/matchjob/result/index.vue:229、web/src/views/matchjob/unmatched/index.vue:80",
+   "evidence": "SwJobMatchController#index（SwJobMatchController.java:274、:276 委托 super.index）；字典构造 SwJobMatchAppService#getDics（:177-191）",
+   "desc": "字典恰两组：sourceType 与 matchStatus，value/label 结构见 :200-205",
+   "resp_fields": "data.dicItems=[{name:sourceType,options:[{QUOTA,定额条目},{PROPOSAL,技术实施方案}]},{name:matchStatus,options:[{MATCHED,已匹配},{UNMATCHED,未匹配}]}]；data 内框架另附键未取证",
+   "err_impl": "本接口无 try/catch（SwJobMatchController.java:274-277），仓内无业务 code=\"1\" 文案可证；空 body → HTTP 400（§〇 请求编码）",
+   "code_note": "以代码为准：getDics 忽略 method 入参，字典不随参数变化",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwJobMatch",
+     "rule": "前端两处调用均传空对象 {}；未标 required=false → 空 body 走 HTTP 400；业务侧不校验",
+     "source": "SwJobMatchController.java:274、:276；web/src/views/matchjob/result/index.vue:229",
+     "req": "是（形态要求）",
+     "domain": "{}",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "本接口未经 SortParamSanitizer 净化，排序参数行为落在框架内，本仓未取证",
+     "source": "SwJobMatchController.java:274-277",
+     "req": "否",
+     "domain": "未证实",
+     "example": "未证实",
+     "err": "未取证",
+     "effect": "无"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "同上（未经净化，未取证）",
+     "source": "SwJobMatchController.java:274-277",
+     "req": "否",
+     "domain": "未证实",
+     "example": "未证实",
+     "err": "未取证",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-10",
+   "name": "未匹配条目清单",
+   "method": "POST",
+   "path": "/matchjob/match/unmatched.do",
+   "envelope": "{code,msg,data}，data=List<UnmatchedVO>（无数据为空数组，非 null）",
+   "auth": "bwTicket 登录态；本接口无 @OperateLog",
+   "caller": "web/src/api/matchjob.js:54（loadUnmatched，query 传参）；页面 web/src/views/matchjob/unmatched/index.vue:106",
+   "evidence": "SwJobMatchController#unmatched（SwJobMatchController.java:292-299）；SwJobMatchAppService#unmatched（:534-553）",
+   "desc": "不分页，一次返回该工程全部未匹配行（SQL 无 LIMIT，SwJobMatch_SqlMap.xml:118-126）；排序固定 t.source_type ASC, t.source_name ASC, t.id ASC",
+   "resp_fields": "data[]=UnmatchedVO{sourceType,sourceCode,sourceName,unmatchReason,dataIssue}（类内仅这 5 个业务字段，UnmatchedVO.java:19-36；无 matchId/id，服务层也未赋任何 ID）",
+   "err_impl": "code=\"1\"＋msg=工程ID不能为空（SwJobMatchAppService.java:535-537 → Controller:297-298）；只捕获 IllegalArgumentException，其它异常行为本仓未取证",
+   "code_note": "以代码为准：projectId 不校验工程是否存在，不存在的 ID 返回空列表",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "@RequestParam 必填；仅 trim().isEmpty() 非空校验；不校验工程存在性；无格式/长度校验",
+     "source": "SwJobMatchController.java:293；SwJobMatchAppService.java:535-537",
+     "req": "是",
+     "domain": "任意串",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "code=\"1\"＋工程ID不能为空",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "sourceType",
+     "type": "String",
+     "rule": "选填（required=false）；非空且非空串才追加等值过滤，空串按不过滤处理；SQL 层不校验合法性",
+     "source": "SwJobMatchController.java:294；SwJobMatch_SqlMap.xml:122-124",
+     "req": "否",
+     "domain": "QUOTA/PROPOSAL/空串",
+     "example": "QUOTA",
+     "err": "无",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-11",
+   "name": "候选标准作业条目查看",
+   "method": "POST",
+   "path": "/matchjob/match/candidates.do",
+   "envelope": "{code,msg,data}，data=List<CandidateVO>（可为空数组）",
+   "auth": "bwTicket 登录态；本接口无 @OperateLog",
+   "caller": "web/src/api/matchjob.js:66（loadCandidates，query 传参）；页面 web/src/views/matchjob/result/index.vue:307",
+   "evidence": "SwJobMatchController#candidates（SwJobMatchController.java:312-317）；SwJobMatchAppService#candidates（:572-598）",
+   "desc": "不分页；优先按落库 candidate_ids 回查，该列为空或回查为空且来源为 QUOTA 时按 source_code 实时重查（:617-627）",
+   "resp_fields": "data[]=CandidateVO{jobId,jobCode,jobName,voltageLevel,deviceType,laborQuota,materialQuota,machineQuota,totalQuota,selected}；selected 为 boolean 基本类型（未匹配行时为 false 而非 null），判定＝候选 id 等于 t_sw_job_match.job_id（:594）",
+   "err_impl": "code=\"1\"＋msg=匹配结果ID不能为空（:573-575）／匹配结果不存在：<matchId>（全角冒号，:576-579），HTTP 200",
+   "code_note": "以代码为准：无格式/长度校验，非 UUID 形式只是查不到记录",
+   "rows": [
+    {
+     "field": "matchId",
+     "type": "String",
+     "rule": "@RequestParam 必填；仅非空校验；随后按主键查库，查不到即失败态；无格式/长度校验",
+     "source": "SwJobMatchController.java:312；SwJobMatchAppService.java:573-579",
+     "req": "是",
+     "domain": "t_sw_job_match.id",
+     "example": "${BWTEST_MATCH_ID}",
+     "err": "code=\"1\"＋匹配结果ID不能为空／匹配结果不存在：<matchId>",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-12",
+   "name": "匹配汇总计数",
+   "method": "POST",
+   "path": "/matchjob/summary.do",
+   "envelope": "{code,msg,data}，data=MatchSummaryVO（7 项全 int，不会为 null）",
+   "auth": "bwTicket 登录态；本接口无 @OperateLog",
+   "caller": "web/src/api/matchjob.js:79（loadMatchSummary，query 传参）；页面 web/src/views/matchjob/result/index.vue:250",
+   "evidence": "SwJobMatchController#summary（SwJobMatchController.java:330-335）；SwJobMatchAppService#summary（:642-661）",
+   "desc": "4 次 countByTypeAndStatus ＋ 1 次 countMultiCandidate",
+   "resp_fields": "data{quotaTotal,quotaMatched,quotaUnmatched,proposalTotal,proposalMatched,proposalUnmatched,multiCandidateCount}；自洽 quotaTotal=quotaMatched+quotaUnmatched、proposalTotal=proposalMatched+proposalUnmatched（:653-658）；quotaTotal+proposalTotal＝不带筛选的 API-m03-08 data.count",
+   "err_impl": "code=\"1\"＋msg=工程ID不能为空（:643-645 → Controller:333-334）；不校验工程是否存在，不存在的 ID 返回全 0 计数",
+   "code_note": "以代码为准：multiCandidateCount 取 project_id = ? and candidate_count > 1（SwJobMatch_SqlMap.xml:145-148）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "@RequestParam 必填；仅 trim().isEmpty() 非空校验；不校验工程存在性",
+     "source": "SwJobMatchController.java:330；SwJobMatchAppService.java:643-645",
+     "req": "是",
+     "domain": "任意串",
+     "example": "${BWTEST_PROJECT_ID}",
+     "err": "code=\"1\"＋工程ID不能为空",
+     "effect": "无（只读）"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-13",
+   "name": "新增标准作业条目（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/add.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解（SwStdJobRefController.java:41-43）",
+   "caller": "未证实（web/src/api/matchjob.js、web/src/views/matchjob/** 全量 grep 无该路径引用）",
+   "evidence": "SwStdJobRefController#add（SwStdJobRefController.java:73，方法体 :74）",
+   "desc": "不校验 jobCode 唯一键（uk_job_code，docs/sql/01-ddl.sql:182）等任何约束",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋msg=标准作业条目由三库同步维护，业务侧只读，不支持单行新增/修改/删除（文案 SwStdJobRefController.java:143，判定行 :142-144），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径，不得断 403/500",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef",
+     "rule": "@RequestBody 未标 required=false → 空 body 走 §〇 的 HTTP 400 路径；有 body 时入参被整体忽略",
+     "source": "SwStdJobRefController.java:73、:74",
+     "req": "是（形态要求）",
+     "domain": "任意 SwStdJobRef JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    },
+    {
+     "field": "请求体内任意业务字段",
+     "type": "jobCode/jobName/quotaCode 等",
+     "rule": "不校验、不落库（实体 SwStdJobRef.java:35-83 无校验注解）",
+     "source": "SwStdJobRefController.java:74、:142-144",
+     "req": "否",
+     "domain": "任意值",
+     "example": "{\"jobCode\":\"x\"}",
+     "err": "无",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-14",
+   "name": "保存标准作业条目（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/save.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwStdJobRefController#save（SwStdJobRefController.java:85，方法体 :86）",
+   "desc": "条目由三库同步维护，业务侧只读",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwStdJobRefController.java:143），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef（形参 mainModel）",
+     "rule": "入参被整体忽略，方法体只有一行 return readOnlyRejected();",
+     "source": "SwStdJobRefController.java:85、:86",
+     "req": "是（形态要求）",
+     "domain": "任意 SwStdJobRef JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-15",
+   "name": "删除标准作业条目（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/delete.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwStdJobRefController#delete（SwStdJobRefController.java:97，方法体 :98）",
+   "desc": "id 不校验，删除 SQL（SwStdJobRef_SqlMap.xml:186）不会被触达",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwStdJobRefController.java:143），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef",
+     "rule": "入参被整体忽略",
+     "source": "SwStdJobRefController.java:97、:98",
+     "req": "是（形态要求）",
+     "domain": "任意 SwStdJobRef JSON",
+     "example": "{\"id\":\"x\"}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-16",
+   "name": "批量删除标准作业条目（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/deleteBatch.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwStdJobRefController#deleteBatch（SwStdJobRefController.java:109，方法体 :110）",
+   "desc": "入参类型 com.bw.core.dto.IdsReq（框架类 jar 不在本仓，内部字段构成未取证）",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwStdJobRefController.java:143），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "com.bw.core.dto.IdsReq",
+     "rule": "入参被整体忽略：无 ID 个数上限、无逐个存在性校验",
+     "source": "SwStdJobRefController.java:109、:110、:5（import）",
+     "req": "是（形态要求）",
+     "domain": "未证实（框架 jar）",
+     "example": "{\"ids\":[]}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-17",
+   "name": "标准作业条目编辑初始化（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/edit.do",
+   "envelope": "{code,msg,data}，data 恒 null（无 item/dicItems）",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwStdJobRefController#edit（SwStdJobRefController.java:121，方法体 :122）",
+   "desc": "不返回编辑初始化数据",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwStdJobRefController.java:143），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef",
+     "rule": "入参被整体忽略，不返回 item/dicItems",
+     "source": "SwStdJobRefController.java:121、:122",
+     "req": "是（形态要求）",
+     "domain": "任意 SwStdJobRef JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-18",
+   "name": "更新标准作业条目（已治理为只读拒绝）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/update.do",
+   "envelope": "{code,msg,data}，data 恒 null",
+   "auth": "bwTicket 登录态，无接口级权限注解",
+   "caller": "未证实（前端无该路径引用）",
+   "evidence": "SwStdJobRefController#update（SwStdJobRefController.java:133，方法体 :134）",
+   "desc": "选择性更新 SQL（SwStdJobRef_SqlMap.xml:197）不会被触达",
+   "resp_fields": "data=null",
+   "err_impl": "code=\"1\"＋固定文案（SwStdJobRefController.java:143），HTTP 200",
+   "code_note": "以代码为准：无 code=\"0\" 路径",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef（形参 mainModel）",
+     "rule": "入参被整体忽略",
+     "source": "SwStdJobRefController.java:133、:134",
+     "req": "是（形态要求）",
+     "domain": "任意 SwStdJobRef JSON",
+     "example": "{}",
+     "err": "空 body → HTTP 400（§〇）",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-19",
+   "name": "标准作业条目分页查询（只读核对）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/load.do",
+   "envelope": "{code,msg,data}，data=PageResp{items,count}",
+   "auth": "bwTicket 登录态；@OperateLog(code=swStdJobLoad, riskLevel=LOW)（SwStdJobRefController.java:165-167）",
+   "caller": "bw-table 直连 web/src/views/matchjob/stdJob/index.vue:17（:pageSize=\"20\" @19）；api 封装 web/src/api/matchjob.js:103（页面未引用）",
+   "evidence": "SwStdJobRefController#load（SwStdJobRefController.java:168-175）；SwStdJobRefAppService#loadStdJobs（:90-107）",
+   "desc": "标准作业条目库由 SQL 预置（docs/sql/03-init-data.sql），本模块无写入口",
+   "resp_fields": "data.items[]=StdJobVO{id,jobCode,jobName,quotaCode,voltageLevel,deviceType,jobUnit,laborQuota,materialQuota,machineQuota,totalQuota}（投影 SwStdJobRefAppService.java:141-154，隐藏 syncTime/sourceLib/审计字段）；data.count＝同条件 countByExample；四维基准列 DECIMAL(18,6) 可为 null（docs/sql/01-ddl.sql:171-174）",
+   "err_impl": "code=\"1\"＋msg=不支持的排序字段: <sortName>（SortParamSanitizer.java:103）／排序方向仅支持 asc / desc: <sortOrder>（:91），HTTP 200；无数据 items=[]、count=0",
+   "code_note": "以代码为准：默认排序 t.job_code ASC, t.id ASC（SwStdJobRef_SqlMap.xml:28）；jsdoc 写 pageNo 是错的（web/src/api/matchjob.js:99）",
+   "rows": [
+    {
+     "field": "jobCode",
+     "type": "String",
+     "rule": "选填，等值 t.job_code（唯一键 uk_job_code 走索引）；无长度校验（列宽 VARCHAR(100)）",
+     "source": "SwStdJobRef_SqlMap.xml:70-72；SwStdJobRef.java:38；docs/sql/01-ddl.sql:165、:182",
+     "req": "否",
+     "domain": "条目编码串，长度上界取证＝DDL VARCHAR(100)",
+     "example": "${BWTEST_JOB_CODE}",
+     "err": "无",
+     "effect": "无（只读）"
+    },
+    {
+     "field": "jobName",
+     "type": "String",
+     "rule": "选填，模糊 like concat('%',#{jobName},'%')，未转义 % 与 _（列宽 VARCHAR(500)）",
+     "source": "SwStdJobRef_SqlMap.xml:73-75；docs/sql/01-ddl.sql:166",
+     "req": "否",
+     "domain": "任意串",
+     "example": "变配电",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "quotaCode",
+     "type": "String",
+     "rule": "选填，等值 t.quota_code；该列不唯一（BR-002 允许一码多条目），等值可返回多行",
+     "source": "SwStdJobRef_SqlMap.xml:76-78；SwStdJobRef.java:25-26；docs/sql/01-ddl.sql:183",
+     "req": "否",
+     "domain": "定额编码串",
+     "example": "${BWTEST_QUOTA_CODE}",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "voltageLevel",
+     "type": "String",
+     "rule": "选填，等值 t.voltage_level；非字典，取值域不固定（形如 110kV），不校验合法性",
+     "source": "SwStdJobRef_SqlMap.xml:79-81；docs/sql/01-ddl.sql:168",
+     "req": "否",
+     "domain": "形如 110kV",
+     "example": "110kV",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "deviceType",
+     "type": "String",
+     "rule": "选填，等值 t.device_type；非字典，不校验",
+     "source": "SwStdJobRef_SqlMap.xml:82-84",
+     "req": "否",
+     "domain": "任意串",
+     "example": "变压器",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "sourceLib",
+     "type": "String",
+     "rule": "选填，等值 t.source_lib；SQL 条件存在但页面搜索区未提供该字段，且响应 VO 不上送该列",
+     "source": "SwStdJobRef_SqlMap.xml:85-87；web/src/views/matchjob/stdJob/custom.js:13-17；SwStdJobRefAppService.java:141-154",
+     "req": "否",
+     "domain": "DDL 注释枚举 STD_JOB_PRICE/STD_MATERIAL/DEVICE_PRICE（无字典登记）",
+     "example": "STD_JOB_PRICE",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "id",
+     "type": "String",
+     "rule": "选填，等值 t.id（框架通用条件，页面未使用）",
+     "source": "SwStdJobRef_SqlMap.xml:67-69",
+     "req": "否",
+     "domain": "主键串",
+     "example": "任意",
+     "err": "无",
+     "effect": "无"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "1 起页码；<1 归一为第 1 页；无 pageNo",
+     "source": "PageParamSupport.java:52-54；SwStdJobRefAppService.java:130-131",
+     "req": "否",
+     "domain": ">=1（含 0/负数越界值）",
+     "example": "1",
+     "err": "非整数走 §〇 绑定失败（HTTP 400）",
+     "effect": "无"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "空或 <1 → 20；>100 → 夹到 100（夹逼而非报错）",
+     "source": "SwStdJobRefAppService.java:121-128（常量 :40/:43）",
+     "req": "否",
+     "domain": "1~100（含 0/101 越界值）",
+     "example": "20",
+     "err": "越界不报错",
+     "effect": "无"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "须命中 SwStdJobRef（含父类）字段名，改写为 t.UPPER_SNAKE；不命中整个请求失败；空值走默认排序",
+     "source": "SortParamSanitizer.java:96-106；SwStdJobRef_SqlMap.xml:22-29",
+     "req": "否",
+     "domain": "实体字段名／非白名单串",
+     "example": "jobCode",
+     "err": "code=\"1\"＋不支持的排序字段: <sortName>",
+     "effect": "无"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "仅 asc/desc（大小写不敏感），否则失败",
+     "source": "SortParamSanitizer.java:88-94",
+     "req": "否",
+     "domain": "asc/desc/其它",
+     "example": "desc",
+     "err": "code=\"1\"＋排序方向仅支持 asc / desc: <sortOrder>",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m03-20",
+   "name": "标准作业条目查询区初始化（下拉字典）",
+   "method": "POST",
+   "path": "/matchjob/stdJob/index.do",
+   "envelope": "{code,msg,data}，data=Map，data.dicItems 为空数组",
+   "auth": "bwTicket 登录态；本类未给该端点加 @OperateLog",
+   "caller": "web/src/api/matchjob.js:92（initSwStdJobIndex，body 传参）；web/src/views/** grep 无引用",
+   "evidence": "框架继承端点 ExtendController#index（jar 不在本仓，本仓无该方法源码）；路径前缀 @RequestMapping(\"/matchjob/stdJob\")（SwStdJobRefController.java:42）；index 未被覆盖（:43-177 全文无 index）",
+   "desc": "字典来自被覆盖的 getDics，返回空列表（本页无下拉数据源）",
+   "resp_fields": "data.dicItems=[]（SwStdJobRefAppService.java:71-74 返回 new ArrayList<>()）；data 内框架另附键（如 item）未取证",
+   "err_impl": "本接口在本仓无自有方法体，无仓内可证的业务 code=\"1\" 文案；框架内部异常行为与返回结构未取证",
+   "code_note": "以代码为准：不要据框架未取证的键做断言",
+   "rows": [
+    {
+     "field": "请求体整体",
+     "type": "SwStdJobRef（框架 index 模型入参）",
+     "rule": "前端传 {}，业务侧无自定义校验；本类未覆盖 index，无自有方法体可读",
+     "source": "SwStdJobRefController.java:43；SwStdJobRefAppService.java:71-74；web/src/api/matchjob.js:92-95",
+     "req": "是（形态要求）",
+     "domain": "{}",
+     "example": "{}",
+     "err": "未取证（框架 jar）",
+     "effect": "无"
+    }
+   ]
+  }
+ ],
+ "db": {
+  "ddl": "docs/itest/上游材料/表结构.md",
+  "tables": [
+   {
+    "table": "t_sw_job_match",
+    "role": "匹配结果表（唯一写入口＝API-m03-07 重算，先按 project_id 删旧再整批插新）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "主键＝matchId（API-m03-11 入参取值域）"
+     },
+     {
+      "f": "project_id",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "工程 ID；重算与全部读接口的隔离维度（BR-008）"
+     },
+     {
+      "f": "source_type",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "匹配来源，码表 SW_MATCH_SOURCE＝QUOTA/PROPOSAL；无 DB 层 CHECK"
+     },
+     {
+      "f": "source_code",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "来源编码，等值筛选列；quota_code 在本表非唯一"
+     },
+     {
+      "f": "source_name",
+      "t": "VARCHAR(500)",
+      "req": "否",
+      "desc": "来源名称，like 筛选列"
+     },
+     {
+      "f": "job_id",
+      "t": "VARCHAR(64)",
+      "req": "否",
+      "desc": "命中条目 ID；未匹配行为 NULL，候选 selected 判定基准"
+     },
+     {
+      "f": "match_status",
+      "t": "VARCHAR(20)",
+      "req": "是",
+      "desc": "SW_MATCH_STATUS＝MATCHED/UNMATCHED；无 DB 层 CHECK"
+     },
+     {
+      "f": "candidate_count",
+      "t": "INT",
+      "req": "否",
+      "desc": "候选条数；>1 计入 multiCandidateCount（SwJobMatch_SqlMap.xml:145-148）"
+     },
+     {
+      "f": "candidate_ids",
+      "t": "VARCHAR(1000)",
+      "req": "否",
+      "desc": "候选 ID 逗号串；超长即截断（code-m03-01）；为空时 API-m03-11 走实时重查"
+     },
+     {
+      "f": "match_basis",
+      "t": "VARCHAR(20)",
+      "req": "否",
+      "desc": "BR-005 命中基准（最长关键字）"
+     },
+     {
+      "f": "data_issue",
+      "t": "VARCHAR(300)",
+      "req": "否",
+      "desc": "数据问题说明；BR-004 多候选文案超 300 即截断（code-m03-01）"
+     },
+     {
+      "f": "create_time",
+      "t": "DATETIME",
+      "req": "否",
+      "desc": "重算整批插入时间；重跑后应全部刷新"
+     }
+    ],
+    "keys": "无业务唯一键（docs/sql/01-ddl.sql 本表仅主键）；查询走 project_id 条件"
+   },
+   {
+    "table": "t_sw_std_job_ref",
+    "role": "标准作业条目库（三库同步预置，本模块只读）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "主键＝CandidateVO.jobId / StdJobVO.id"
+     },
+     {
+      "f": "job_code",
+      "t": "VARCHAR(100)",
+      "req": "是",
+      "desc": "条目编码，唯一键 uk_job_code"
+     },
+     {
+      "f": "job_name",
+      "t": "VARCHAR(500)",
+      "req": "是",
+      "desc": "条目名称，like 筛选列"
+     },
+     {
+      "f": "quota_code",
+      "t": "VARCHAR(100)",
+      "req": "否",
+      "desc": "定额编码，索引 idx_quota_code；不唯一（BR-002 一码多条目）"
+     },
+     {
+      "f": "voltage_level",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "电压等级，非字典（形如 110kV）"
+     },
+     {
+      "f": "device_type",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "设备类型，非字典"
+     },
+     {
+      "f": "labor_quota",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "人工基准，可为 NULL（四维之一）"
+     },
+     {
+      "f": "material_quota",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "材料基准，可为 NULL"
+     },
+     {
+      "f": "machine_quota",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "机械基准，可为 NULL"
+     },
+     {
+      "f": "other_quota",
+      "t": "DECIMAL(18,6)",
+      "req": "否",
+      "desc": "其他基准，可为 NULL；total_quota 为其汇总"
+     },
+     {
+      "f": "source_lib",
+      "t": "VARCHAR(50)",
+      "req": "否",
+      "desc": "来源库 STD_JOB_PRICE/STD_MATERIAL/DEVICE_PRICE，无字典登记，且 StdJobVO 不上送"
+     }
+    ],
+    "keys": "uk_job_code 唯一；idx_quota_code 普通索引"
+   },
+   {
+    "table": "t_sw_std_job_keyword",
+    "role": "匹配关键字表（BR-005 最长关键字命中依据，本模块只读）",
+    "fields": [
+     {
+      "f": "id",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "主键"
+     },
+     {
+      "f": "keyword",
+      "t": "VARCHAR(100)",
+      "req": "是",
+      "desc": "关键字；同一条目多关键字时取最长者定 match_basis"
+     },
+     {
+      "f": "job_id",
+      "t": "VARCHAR(64)",
+      "req": "是",
+      "desc": "指向 t_sw_std_job_ref.id"
+     }
+    ],
+    "keys": "无唯一键（可重复登记同关键字）"
+   }
+  ],
+  "codes": [
+   {
+    "code": "SW_MATCH_SOURCE＝QUOTA/PROPOSAL",
+    "src": "docs/itest/上游材料/表结构.md §m03 码表",
+    "use": "API-m03-08/10 的 sourceType 入参域；非码表值走等值无命中，不报错"
+   },
+   {
+    "code": "SW_MATCH_STATUS＝MATCHED/UNMATCHED",
+    "src": "docs/itest/上游材料/表结构.md §m03 码表",
+    "use": "API-m03-08 的 matchStatus 入参域；非码表值同上"
+   },
+   {
+    "code": "sourceLib＝STD_JOB_PRICE/STD_MATERIAL/DEVICE_PRICE",
+    "src": "docs/sql/01-ddl.sql 列注释（无字典登记）",
+    "use": "API-m03-19 的 sourceLib 等值入参；响应 VO 已裁剪该列"
+   }
+  ],
+  "data": [
+   {
+    "face": "被测库表结构与唯一键/索引真源",
+    "path": "docs/itest/上游材料/表结构.md"
+   },
+   {
+    "face": "入参域与错误码真源",
+    "path": "docs/itest/上游材料/字段级参数契约表.md"
+   },
+   {
+    "face": "业务规则与校验规则文案真源（BR-001…BR-008／UC-001…003）",
+    "path": "docs/requirements/LARI-5/03-标准作业条目匹配.md"
+   },
+   {
+    "face": "测试数据构建／全局数据实值（缺失：config.py 仍为占位符，业务实值以运行期环境变量注入）",
+    "path": "docs/itest/测试文档/测试数据构建.md"
+   }
+  ]
+ },
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m03-01",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-02",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-03",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-04",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-05",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-06",
+    "sids": [
+     "m03-s10"
+    ]
+   },
+   {
+    "api_id": "API-m03-07",
+    "sids": [
+     "m03-s01",
+     "m03-s09"
+    ]
+   },
+   {
+    "api_id": "API-m03-08",
+    "sids": [
+     "m03-s02",
+     "m03-s03"
+    ]
+   },
+   {
+    "api_id": "API-m03-09",
+    "sids": [
+     "m03-s04"
+    ]
+   },
+   {
+    "api_id": "API-m03-10",
+    "sids": [
+     "m03-s05"
+    ]
+   },
+   {
+    "api_id": "API-m03-11",
+    "sids": [
+     "m03-s06"
+    ]
+   },
+   {
+    "api_id": "API-m03-12",
+    "sids": [
+     "m03-s07"
+    ]
+   },
+   {
+    "api_id": "API-m03-13",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-14",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-15",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-16",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-17",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-18",
+    "sids": [
+     "m03-s11"
+    ]
+   },
+   {
+    "api_id": "API-m03-19",
+    "sids": [
+     "m03-s08"
+    ]
+   },
+   {
+    "api_id": "API-m03-20",
+    "sids": [
+     "m03-s12"
+    ],
+    "reason": "未覆盖异常等价类：本端点＝框架继承 index（jar 不在本仓、本类未覆盖），仓内无任何可证 code=\"1\" 分支，异常预期无取证来源，见 docs/itest/bug/LARI-4-8mod/test-m03-03.md [m03]"
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m03-08",
+    "field": "id",
+    "reason": "未覆盖：框架通用等值条件，页面搜索区与 api 封装均未上送该键（web/src/views/matchjob/result/custom.js:4-87 仅 9 键、web/src/api/matchjob.js:24），无调用链证据可断 [m03]"
+   },
+   {
+    "api_id": "API-m03-19",
+    "field": "id",
+    "reason": "未覆盖：同上，标准作业条目页仅用 jobCode/jobName/quotaCode/voltageLevel/deviceType 五键（web/src/views/matchjob/stdJob/custom.js:13-17），id 键无调用链证据 [m03]"
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m03-s01",
+   "name": "匹配重算主链路（mode 等价类＋projectId 三类违例）",
+   "api_id": "API-m03-07",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "projectId 必填与存在性",
+    "mode 等价类（ALL/大小写/缺省/非法）",
+    "落库计数自洽"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID}（运行期环境变量注入）；t_sw_std_job_ref／t_sw_std_job_keyword 为 docs/sql/03-init-data.sql 预置只读数据",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 在 t_sw_project 在册且 t_sw_quota_item 有条目；标准作业条目库有预置条目",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL（query 参数；头 bwTicket）",
+   "expect_note": "断言面＝MatchRunResp 六字段逐字段＋t_sw_job_match 落库行数对账，不只看包络码",
+   "cover": "单接口｜run.do 重算的 mode 等价类与 projectId 必填、不存在、空串违例，回执三计数与落库行数对账",
+   "restore": "重算＝按 project_id 先删后插且全程单事务（SwJobMatchAppService.java:258、:231）；用例收尾再跑一次 projectId=${BWTEST_PROJECT_ID}&mode=ALL 使落库回到收敛态，禁手工 DELETE",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（在册）／P-NOT-EXIST-0001（不存在）／空串／缺省",
+     "derive": "契约表 §m03 API-m03-07 projectId 行：必填＋存在性两级校验（SwJobMatchAppService.java:233-239）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL／quota／缺省／Quota2",
+     "derive": "契约表 API-m03-07 mode 行：ALL/QUOTA/PROPOSAL 大小写不敏感、非法值静默退 ALL（SwJobMatchAppService.java:826-835）"
+    },
+    {
+     "param": "业务实值来源",
+     "value": "${BWTEST_PROJECT_ID} 运行期注入，不落盘",
+     "derive": "docs/itest/测试文档/测试数据构建.md 与 全局数据.md 不在盘＝缺陷 test-m03-02，取值域只回指契约表，禁凭业务常识猜补"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "调用 API-m03-12 POST /matchjob/summary.do?projectId=${BWTEST_PROJECT_ID} 记录重算前 7 项计数",
+     "expect": "code=「0」且 data.quotaTotal+data.proposalTotal＝SELECT count(*) FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}' 的行数（计数口径 SwJobMatchAppService.java:642-661）"
+    },
+    {
+     "no": 2,
+     "action": "POST /matchjob/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL",
+     "expect": "HTTP 200、code=「0」，data.status=「SUCCESS」且 data.failReason=null——RUN_FAILED 常量全模块无写入点（SwJobMatchAppService.java:104），失败一律走包络 code=「1」（SwJobMatchController.java:190）"
+    },
+    {
+     "no": 3,
+     "action": "查库核对回执计数：SELECT count(*), sum(candidate_count>1) FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}'",
+     "expect": "data.matchedCount+data.unmatchedCount＝该工程行数、data.multiCandidateCount＝candidate_count>1 行数（SwJobMatchAppService.java:463-485）；project_id≠${BWTEST_PROJECT_ID} 的行数不变（删除条件只按 project_id，SwJobMatch_SqlMap.xml:238）"
+    },
+    {
+     "no": 4,
+     "action": "再调 API-m03-12 summary.do 与 API-m03-08 match/load.do 不带其它筛选",
+     "expect": "summary 的 quotaTotal=quotaMatched+quotaUnmatched 且 proposalTotal=proposalMatched+proposalUnmatched（SwJobMatchAppService.java:653-658）；load.do 的 data.count＝quotaTotal+proposalTotal（同条件 countByExample 口径）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s01-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=ALL",
+     "expect": "HTTP 200＋code=「0」；data.projectId=${BWTEST_PROJECT_ID}；data.matchedCount+data.unmatchedCount＝本轮落库行数、data.multiCandidateCount＝candidate_count>1 行数（SwJobMatchAppService.java:463-485）；data.status 恒「SUCCESS」且 data.failReason=null（SwJobMatchAppService.java:104）"
+    },
+    {
+     "no": "m03-s01-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=quota",
+     "expect": "code=「0」；mode=quota 与 mode=QUOTA 两次回执的 matchedCount/unmatchedCount/multiCandidateCount 三值完全相同——trim().toUpperCase() 归一（SwJobMatchAppService.java:826-835）"
+    },
+    {
+     "no": "m03-s01-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（不上送 mode）",
+     "expect": "code=「0」；缺省 mode 与 c01 显式 mode=ALL 的三计数一致——mode 选填可 null、静默按 ALL 全量重算（SwJobMatchAppService.java:241）"
+    },
+    {
+     "no": "m03-s01-c04",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "mode=ALL（整条不上送 projectId）",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」（SwJobMatchAppService.java:233-235 → SwJobMatchController.java:190）；t_sw_job_match 中该工程行数与调用前相同（未进入先删后插分支，SwJobMatch_SqlMap.xml:238）"
+    },
+    {
+     "no": "m03-s01-c05",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001&mode=ALL",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程不存在：P-NOT-EXIST-0001」——分隔符为全角冒号且拼入入参原值（SwJobMatchAppService.java:236-239）；禁断 403/500（契约表 §〇 失败码行）"
+    },
+    {
+     "no": "m03-s01-c06",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=&mode=ALL",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」，与 c04 同分支——空串经 trim().isEmpty() 判定，不得断成「工程不存在：」（SwJobMatchAppService.java:233-235）"
+    },
+    {
+     "no": "m03-s01-c07",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=Quota2",
+     "expect": "code=「0」不报错：非 ALL/QUOTA/PROPOSAL 的取值静默退回 ALL 全量重算（SwJobMatchAppService.java:826-835），三计数与 c01 相同；data.status=「SUCCESS」（SwJobMatchAppService.java:104）"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s02",
+   "name": "匹配结果分页与排序白名单（pageOffset/pageSize 夹逼＋排序违例）",
+   "api_id": "API-m03-08",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "pageOffset 越界归一",
+    "pageSize 缺省/边界/超界夹逼",
+    "sortName 白名单",
+    "sortOrder 白名单"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 重算后 t_sw_job_match 行数 ≥ 21（不足时改在 ${BWTEST_PROJECT_ID_BIG} 上跑同一组用例）",
+   "precondition": "bwTicket 已登录；已对工程 ${BWTEST_PROJECT_ID} 跑过一次 mode=ALL 重算，且该工程 t_sw_job_match 行数 ≥ 21",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/match/load.do　body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":20,\"sortName\":\"sourceType\",\"sortOrder\":\"asc\"}",
+   "expect_note": "分页断 items 条数＋count＋跨页无重复主键；排序断 items 首元素主键与库内 ORDER BY 一致",
+   "cover": "单接口｜match/load.do 翻页起点、每页条数缺省与夹逼上限、排序字段与方向白名单的失败包络",
+   "params": [
+    {
+     "param": "pageOffset",
+     "value": "1／2／0／-5／缺省",
+     "derive": "契约表 API-m03-08 pageOffset 行：1 起页码、<1 归一为第 1 页（PageParamSupport.java:52-60）"
+    },
+    {
+     "param": "pageSize",
+     "value": "缺省／1／20／100／101／1000",
+     "derive": "契约表 API-m03-08 pageSize 行：空或 <1→20，>100 夹到 100（SwJobMatchAppService.java:675-682，常量 :116/:119）"
+    },
+    {
+     "param": "sortName／sortOrder",
+     "value": "sourceType＋desc／matchStatus＋ASC／notAField／up",
+     "derive": "契约表 API-m03-08 sortName/sortOrder 行：白名单命中才拼 ORDER BY，不命中整个请求失败（SortParamSanitizer.java:96-106、:88-94）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST match/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\"}（分页与排序全缺省）",
+     "expect": "code=「0」；data.items.length=20（缺省 pageSize=20，SwJobMatchAppService.java:675-682）；data.count＝该工程 t_sw_job_match 全行数；items 首元素＝库内按 t.source_type ASC, t.source_name ASC, t.id ASC 的首行（默认排序 SwJobMatch_SqlMap.xml:31）"
+    },
+    {
+     "no": 2,
+     "action": "同条件 pageOffset=1 与 pageOffset=2 各取一次 pageSize=10",
+     "expect": "两次 items 的 id 集合无交集，两次合计 20 条且与 pageOffset=1&pageSize=20 的 id 序列逐项相同（行偏移＝(pageOffset-1)*pageSize，SwJobMatchAppService.java:684-685）"
+    },
+    {
+     "no": 3,
+     "action": "同条件 sortName=sourceType&sortOrder=desc 与 sortOrder=ASC 各取一次",
+     "expect": "两次 items 序列逐项相同（方向大小写不敏感归一小写，SortParamSanitizer.java:88-94），且首元素 sourceType 为该工程内字典序最大者"
+    },
+    {
+     "no": 4,
+     "action": "同条件 sortName=notAField 取一次",
+     "expect": "HTTP 200＋code=「1」＋msg=「不支持的排序字段: notAField」，data=null（SortParamSanitizer.java:96-106 文案 :103）；不退化成默认排序返回 200 条数据"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s02-c01",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\"}（pageOffset/pageSize 均缺省）",
+     "expect": "code=「0」；data.items.length=20、data.count＝该工程全行数；items[0].id＝库内默认排序（t.source_type ASC, t.source_name ASC, t.id ASC）首行主键（SwJobMatch_SqlMap.xml:31）"
+    },
+    {
+     "no": "m03-s02-c02",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":2,\"pageSize\":10}",
+     "expect": "code=「0」；items.length=10 且 data.count 不随分页变化（同条件 countByExample，SwJobMatchAppService.java:503-520）；items 的 id 与 pageOffset=1 的 10 条不重叠"
+    },
+    {
+     "no": "m03-s02-c03",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":100}",
+     "expect": "code=「0」；items.length=min(100, data.count)（边界值 100 原样生效，SwJobMatchAppService.java:675-682）"
+    },
+    {
+     "no": "m03-s02-c04",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":0,\"pageSize\":-5}",
+     "expect": "code=「0」而非报错：pageOffset<1 归一为第 1 页、pageSize<1 归一为 20（PageParamSupport.java:52-60），items.length=20 且与 c01 的 20 条 id 序列逐项相同"
+    },
+    {
+     "no": "m03-s02-c05",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"pageOffset\":1,\"pageSize\":101}",
+     "expect": "code=「0」；items.length=100——101 被夹到上限 100 而不是报错或整页返回 101 条（夹逼口径 SwJobMatchAppService.java:675-682、常量 :116）"
+    },
+    {
+     "no": "m03-s02-c06",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sortName\":\"notAField\"}",
+     "expect": "HTTP 200＋code=「1」＋msg=「不支持的排序字段: notAField」（SortParamSanitizer.java:103），data=null；禁断 403/500"
+    },
+    {
+     "no": "m03-s02-c07",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sortName\":\"sourceType\",\"sortOrder\":\"up\"}",
+     "expect": "HTTP 200＋code=「1」＋msg=「排序方向仅支持 asc / desc: up」——文案含空格与斜杠原样（SortParamSanitizer.java:91），data=null"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s03",
+   "name": "匹配结果条件过滤与码表外取值（白名单 if 拼接）",
+   "api_id": "API-m03-08",
+   "uc": "UC-002 按技术实施方案匹配工作量",
+   "dims": [
+    "sourceType 等值",
+    "matchStatus 等值",
+    "sourceCode 等值",
+    "sourceName 模糊",
+    "candidateMoreThanOne 扩展位",
+    "jobId 等值",
+    "码表外与通配符"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 的 t_sw_job_match 同时存在 source_type=QUOTA 与 PROPOSAL、match_status=MATCHED 与 UNMATCHED、candidate_count>1 的行；${BWTEST_QUOTA_CODE} 与 ${BWTEST_JOB_ID} 由运行期注入",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 重算后 t_sw_job_match 同时有 QUOTA 与 PROPOSAL、MATCHED 与 UNMATCHED 且存在 candidate_count>1 的行",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/match/load.do　body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceType\":\"QUOTA\",\"matchStatus\":\"MATCHED\"}",
+   "expect_note": "每个筛选项都成对断言「items 逐行命中该条件」＋「data.count＝同条件 SQL 行数」，禁只断包络码",
+   "cover": "单接口｜match/load.do 六个筛选条件的等值与模糊语义、多候选扩展位，以及码表外值和通配符不报错的口径",
+   "params": [
+    {
+     "param": "sourceType／matchStatus",
+     "value": "QUOTA、PROPOSAL／MATCHED、UNMATCHED／NOT_IN_DICT",
+     "derive": "docs/itest/上游材料/表结构.md §m03 码表 SW_MATCH_SOURCE／SW_MATCH_STATUS＋docs/sql/02-dict.sql:100-101、:107-108；SQL 层不校验合法性（SwJobMatch_SqlMap.xml:86-91）"
+    },
+    {
+     "param": "sourceCode／sourceName",
+     "value": "${BWTEST_QUOTA_CODE}／变电站／%",
+     "derive": "契约表 API-m03-08 行：sourceCode 等值（custom.js:16 搜索项）、sourceName like concat('%',…,'%') 未转义通配符（SwJobMatch_SqlMap.xml:92-97）"
+    },
+    {
+     "param": "candidateMoreThanOne",
+     "value": "true／false",
+     "derive": "契约表 API-m03-08 行：仅 true 追加 t.candidate_count > 1（SwJobMatch_SqlMap.xml:101-103；SwJobMatch.java:108 非数据库列）"
+    },
+    {
+     "param": "jobId",
+     "value": "${BWTEST_JOB_ID}",
+     "derive": "契约表 API-m03-08 jobId 行：等值 t.job_id（SwJobMatch_SqlMap.xml:98-100）；响应投影 JobMatchVO 不含 jobId（SwJobMatchAppService.java:695-709），故以 count 与 jobName 侧证"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST match/load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\"} 记录全量基线 data.count 与 items 的 id 集合",
+     "expect": "code=「0」；data.count＝SELECT count(*) FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}'（同条件 countByExample，SwJobMatchAppService.java:503-520）"
+    },
+    {
+     "no": 2,
+     "action": "逐条上送单个筛选项（sourceType=QUOTA／matchStatus=MATCHED／sourceCode=${BWTEST_QUOTA_CODE}／sourceName=变电站／candidateMoreThanOne=true／jobId=${BWTEST_JOB_ID}），每次只改一个键",
+     "expect": "每次 code=「0」，items 每一行的对应字段都满足该条件（sourceType/matchStatus/sourceCode 全等、sourceName 含子串、candidateCount>1），且 data.count＝库内同条件行数——单条 SQL 条件生效，无串扰（白名单 <if> 拼接 SwJobMatch_SqlMap.xml:83-103）"
+    },
+    {
+     "no": 3,
+     "action": "上送 body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceType\":\"QUOTA\",\"matchStatus\":\"MATCHED\"} 组合条件",
+     "expect": "items 的 id 集合＝c(sourceType 单条件) ∩ c(matchStatus 单条件)（AND 语义），data.count 等于交集行数（SwJobMatch_SqlMap.xml:86-91）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s03-c01",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceType\":\"QUOTA\"}",
+     "expect": "code=「0」；items[].sourceType 全部等于「QUOTA」；data.count＝库内 project_id＋source_type='QUOTA' 行数，且严格小于 s03 步骤 1 的全量 count（等值条件 SwJobMatch_SqlMap.xml:86-88）"
+    },
+    {
+     "no": "m03-s03-c02",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"matchStatus\":\"UNMATCHED\"}",
+     "expect": "code=「0」；items[].matchStatus 全部等于「UNMATCHED」且逐行 unmatchReason 非空（未匹配留痕口径 BR-003，需求 §6.1 规则表）；data.count＝库内 match_status='UNMATCHED' 行数"
+    },
+    {
+     "no": "m03-s03-c03",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceCode\":\"${BWTEST_QUOTA_CODE}\"}",
+     "expect": "code=「0」；items[].sourceCode 全部等于 ${BWTEST_QUOTA_CODE}（等值而非前缀，SwJobMatch_SqlMap.xml:92-94；BR-001 精确匹配口径）；items[].sourceType 全为「QUOTA」"
+    },
+    {
+     "no": "m03-s03-c04",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceName\":\"变电站\"}",
+     "expect": "code=「0」；items[].sourceName 全部包含子串「变电站」（like concat('%','变电站','%')，SwJobMatch_SqlMap.xml:95-97）；items.length ≤ 20（缺省页大小）"
+    },
+    {
+     "no": "m03-s03-c05",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"candidateMoreThanOne\":true}",
+     "expect": "code=「0」；items[].candidateCount 全部 > 1（追加条件 t.candidate_count > 1，SwJobMatch_SqlMap.xml:101-103）；data.count＝API-m03-12 summary 的 data.multiCandidateCount（同口径 SwJobMatch_SqlMap.xml:145-148；多候选标注面 BR-002）"
+    },
+    {
+     "no": "m03-s03-c06",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"candidateMoreThanOne\":false}",
+     "expect": "code=「0」；data.count＝步骤 1 的全量 count——false 不追加条件，与不上送该键完全等价（仅 true 生效，SwJobMatch.java:108）"
+    },
+    {
+     "no": "m03-s03-c07",
+     "kind": "正常",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"jobId\":\"${BWTEST_JOB_ID}\"}",
+     "expect": "code=「0」；data.count＝库内 project_id＋job_id='${BWTEST_JOB_ID}' 行数（SwJobMatch_SqlMap.xml:98-100）；items[].jobName 全部等于该 job_id 在 t_sw_std_job_ref.job_name 的原值（响应投影不含 jobId，SwJobMatchAppService.java:695-709）"
+    },
+    {
+     "no": "m03-s03-c08",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceType\":\"NOT_IN_DICT\"}",
+     "expect": "code=「0」（非失败包络）＋data.items=[]＋data.count=0——SQL 只等值拼接、不校验字典合法性（SwJobMatch_SqlMap.xml:86-88；码表域 SW_MATCH_SOURCE 见 docs/sql/02-dict.sql:100-101）"
+    },
+    {
+     "no": "m03-s03-c09",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceName\":\"%\"}",
+     "expect": "code=「0」；data.count＝该工程 source_name 非 NULL 的行数——like 未转义通配符，% 按 MySQL 语义命中全部（SwJobMatch_SqlMap.xml:95-97），不得断成按字面 % 过滤"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s04",
+   "name": "匹配结果查询区字典初始化（两组下拉逐项）",
+   "api_id": "API-m03-09",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "请求体形态",
+    "dicItems 组数与逐项取值",
+    "入参不参与字典构造"
+   ],
+   "data": "字典脚本已初始化：SW_MATCH_SOURCE（QUOTA/PROPOSAL）与 SW_MATCH_STATUS（MATCHED/UNMATCHED）",
+   "precondition": "bwTicket 已登录；docs/sql/02-dict.sql 已执行、SW_MATCH_SOURCE 与 SW_MATCH_STATUS 两组字典在册",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/match/index.do　body={}（web/src/api/matchjob.js:30 原样传空对象）",
+   "expect_note": "断 data.dicItems 的组数、每组 name 与 options 的 value/label 逐字逐项，并与表结构.md 码表交叉核对",
+   "cover": "单接口｜match/index.do 两组字典的组数与 value/label 逐项核对、入参不参与构造，以及空请求体的绑定失败态",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（前端两处调用均传空对象）",
+     "derive": "契约表 API-m03-09 行：@RequestBody 未标 required=false（SwJobMatchController.java:274、:276；web/src/views/matchjob/result/index.vue:229）"
+    },
+    {
+     "param": "sortName／sortOrder",
+     "value": "sourceType／asc（额外上送做对照组）",
+     "derive": "契约表 API-m03-09 行：本接口未经 SortParamSanitizer 净化，排序行为落框架内、本仓未取证（SwJobMatchController.java:274-277）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST match/index.do body={}",
+     "expect": "HTTP 200＋code=「0」；data.dicItems 长度＝2（两组，SwJobMatchAppService.java:177-191）"
+    },
+    {
+     "no": 2,
+     "action": "逐项核对 dicItems 两组内容",
+     "expect": "第 1 组 name=「sourceType」、options＝[{value:QUOTA,label:定额条目},{value:PROPOSAL,label:技术实施方案}]，第 2 组 name=「matchStatus」、options＝[{value:MATCHED,label:已匹配},{value:UNMATCHED,label:未匹配}]，value/label 逐字（结构 SwJobMatchAppService.java:200-205；码表域 docs/sql/02-dict.sql:100-101、:107-108）"
+    },
+    {
+     "no": 3,
+     "action": "把两组 options 的 value 分别回填进 API-m03-08 match/load.do 的 sourceType／matchStatus 再查",
+     "expect": "四个 value 全部可被等值命中或返回空集且不报错，即字典值与 t_sw_job_match 列取值域一致（SwJobMatch_SqlMap.xml:86-91）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s04-c01",
+     "kind": "正常",
+     "params": "body={}　（Content-Type: application/json）",
+     "expect": "HTTP 200＋code=「0」；data.dicItems 恰两组，name 依序为「sourceType」「matchStatus」，options 的 value 依序为 QUOTA/PROPOSAL 与 MATCHED/UNMATCHED，label 依序为 定额条目/技术实施方案 与 已匹配/未匹配（SwJobMatchAppService.java:177-191、:200-205）"
+    },
+    {
+     "no": "m03-s04-c02",
+     "kind": "正常",
+     "params": "body={\"sortName\":\"sourceType\",\"sortOrder\":\"asc\"}",
+     "expect": "code=「0」且 data.dicItems 与 c01 完全一致（组数、顺序、value/label 全等）——getDics 忽略入参，字典不随参数变化（SwJobMatchAppService.java:177-191，契约表 code_note 行）"
+    },
+    {
+     "no": "m03-s04-c03",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "0 字节请求体（整段 body 缺失，Content-Type: application/json）",
+     "expect": "HTTP 400 绑定失败，非 HTTP 200＋code=「1」——本接口无 try/catch、仓内无业务失败文案可证（SwJobMatchController.java:274-277；口径＝契约表 §〇 请求编码行）"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s05",
+   "name": "未匹配条目清单（不分页全量＋sourceType 空串语义）",
+   "api_id": "API-m03-10",
+   "uc": "UC-003 查看未匹配条目清单",
+   "dims": [
+    "projectId 必填",
+    "工程不存在返回空集",
+    "sourceType 等值与空串不过滤",
+    "响应无主键字段",
+    "不分页"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID} 重算后 match_status=UNMATCHED 的行 ≥ 1（若 >20 行可同时验不分页）",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 重算后 t_sw_job_match 存在 match_status=UNMATCHED 的行",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/match/unmatched.do?projectId=${BWTEST_PROJECT_ID}（query 传参，web/src/api/matchjob.js:54）",
+   "expect_note": "断返回集合与库内 UNMATCHED 行集一致、逐行含未匹配原因，且响应不泄露主键字段",
+   "cover": "单接口｜unmatched.do 全量清单与库内未匹配行对账、sourceType 过滤与空串不过滤，以及工程不存在的空集口径",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}／P-NOT-EXIST-0001／空串／缺省",
+     "derive": "契约表 API-m03-10 projectId 行：仅 trim().isEmpty() 校验、不校验工程存在性（SwJobMatchAppService.java:535-537）"
+    },
+    {
+     "param": "sourceType",
+     "value": "QUOTA／NOT_IN_DICT／空串／缺省",
+     "derive": "契约表 API-m03-10 sourceType 行：required=false，非空且非空串才追加等值过滤（SwJobMatchController.java:294；SwJobMatch_SqlMap.xml:122-124）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST unmatched.do?projectId=${BWTEST_PROJECT_ID}，并与库内 SELECT source_type, source_code, source_name, data_issue FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}' AND match_status='UNMATCHED' 对比",
+     "expect": "code=「0」；data 长度＝该 SQL 行数（SQL 无 LIMIT、一次全量返回，SwJobMatch_SqlMap.xml:118-126），且按 source_type ASC, source_name ASC, id ASC 排序"
+    },
+    {
+     "no": 2,
+     "action": "逐项核对 data[] 的键集合",
+     "expect": "每项仅含 sourceType/sourceCode/sourceName/unmatchReason/dataIssue 五个业务键，不含 id 或 matchId（UnmatchedVO.java:19-36，服务层未赋任何 ID）；每行 unmatchReason 或 dataIssue 至少一项非空（未匹配留痕 BR-003，需求 §6.1 规则表）"
+    },
+    {
+     "no": 3,
+     "action": "与 API-m03-08 match/load.do（matchStatus=UNMATCHED）交叉核对条数",
+     "expect": "本接口 data 长度＝load.do 同工程 matchStatus=UNMATCHED 的 data.count＝API-m03-12 的 quotaUnmatched+proposalUnmatched（三处同口径，SwJobMatchAppService.java:653-658）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s05-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}（只上送必填项）",
+     "expect": "HTTP 200＋code=「0」；data 长度＝库内该工程 UNMATCHED 行数（可 >20，证明不分页无 LIMIT，SwJobMatch_SqlMap.xml:118-126）；每项 matchStatus 视图字段不外泄、unmatchReason 非空行占比＝库内该列非空占比"
+    },
+    {
+     "no": "m03-s05-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sourceType=QUOTA",
+     "expect": "code=「0」；data[].sourceType 全部等于「QUOTA」，长度＝库内 project_id＋match_status='UNMATCHED'＋source_type='QUOTA' 行数（追加条件 SwJobMatch_SqlMap.xml:122-124）"
+    },
+    {
+     "no": "m03-s05-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sourceType=PROPOSAL",
+     "expect": "code=「0」；data[].sourceType 全部等于「PROPOSAL」，长度＝库内同条件行数；与 c02 长度之和＝c01 长度（两侧来源划分互斥且全覆盖，码表 SW_MATCH_SOURCE 见 docs/sql/02-dict.sql:100-101）"
+    },
+    {
+     "no": "m03-s05-c04",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "sourceType=QUOTA（整条不上送 projectId）",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」（SwJobMatchAppService.java:535-537 → SwJobMatchController.java:297-298）；不得返回 HTTP 400 绑定错误（该参数走 @RequestParam 手工判空）"
+    },
+    {
+     "no": "m03-s05-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=&sourceType=（两者均为空串）",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」——projectId 空串仍判空失败；sourceType 空串不参与过滤（SwJobMatch_SqlMap.xml:122-124），故不得出现「未匹配清单为空但 code=0」"
+    },
+    {
+     "no": "m03-s05-c06",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001",
+     "expect": "HTTP 200＋code=「0」＋data=[]（空数组非 null）——本接口不校验工程存在性，与 run.do 的工程不存在文案不同路径（SwJobMatchAppService.java:534-553，契约表 code_note 行）"
+    },
+    {
+     "no": "m03-s05-c07",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "projectId=${BWTEST_PROJECT_ID}&sourceType=NOT_IN_DICT",
+     "expect": "HTTP 200＋code=「0」＋data=[]——SQL 只做等值拼接、不校验字典合法性（SwJobMatch_SqlMap.xml:122-124），不得断成参数校验失败"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s06",
+   "name": "候选标准作业条目查看（两条取数路径＋selected 判定）",
+   "api_id": "API-m03-11",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "matchId 必填与存在性",
+    "candidate_ids 回查路径",
+    "source_code 实时重查路径",
+    "selected 布尔判定"
+   ],
+   "data": "${BWTEST_MATCH_ID}＝candidate_count>1 且 job_id 非空的匹配结果行主键；${BWTEST_MATCH_ID_UNMATCHED}＝match_status=UNMATCHED 行主键（两者均由 API-m03-08 现取，不写死）",
+   "precondition": "bwTicket 已登录；已通过 API-m03-08 取到 ${BWTEST_MATCH_ID}（candidate_count>1 且 job_id 非空）与 ${BWTEST_MATCH_ID_UNMATCHED} 两个主键",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/match/candidates.do?matchId=${BWTEST_MATCH_ID}（query 传参，web/src/api/matchjob.js:66）",
+   "expect_note": "断候选集合与 candidate_ids 集合一致、selected 恰一条为 true，并区分两条取数路径",
+   "cover": "多接口联动｜candidates.do 按主键取候选、落库回查与实时重查两路径，selected 与 job_id 对齐及主键违例",
+   "params": [
+    {
+     "param": "matchId",
+     "value": "${BWTEST_MATCH_ID}／${BWTEST_MATCH_ID_UNMATCHED}／全 0 UUID／空串／缺省",
+     "derive": "契约表 API-m03-11 matchId 行：仅非空校验＋主键查库，无格式校验（SwJobMatchAppService.java:573-579）"
+    },
+    {
+     "param": "候选真源",
+     "value": "t_sw_job_match.candidate_ids 逗号串＋t_sw_std_job_ref 行",
+     "derive": "表结构.md §m03 t_sw_job_match 列定义（candidate_ids VARCHAR(1000)）；取数路径 SwJobMatchAppService.java:609-614、:617-627"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST candidates.do?matchId=${BWTEST_MATCH_ID}，并与库内 candidate_ids 拆开的 id 集合对比",
+     "expect": "code=「0」；data 长度＝candidate_ids 元素个数＝该行 candidate_count（回查路径 SwJobMatchAppService.java:609-614 → SwStdJobRef_SqlMap.xml:112-118），每项 jobId 均落在该集合内"
+    },
+    {
+     "no": 2,
+     "action": "核对 data[] 每项的字段集合与 selected",
+     "expect": "每项含 jobId/jobCode/jobName/voltageLevel/deviceType/laborQuota/materialQuota/machineQuota/totalQuota/selected 十键（CandidateVO.java:22-49）；恰有一项 selected=true 且其 jobId＝该行 t_sw_job_match.job_id，其余为 false（判定式 SwJobMatchAppService.java:594）"
+    },
+    {
+     "no": 3,
+     "action": "对 candidate_ids 为空的 QUOTA 来源行调用本接口",
+     "expect": "code=「0」且仍返回候选集合——该列为空或回查为空时按 source_code 实时重查（SwJobMatchAppService.java:617-627），集合内容＝t_sw_std_job_ref 中 quota_code＝该行 source_code 的行集"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s06-c01",
+     "kind": "正常",
+     "params": "matchId=${BWTEST_MATCH_ID}（candidate_count>1 且 job_id 非空）",
+     "expect": "HTTP 200＋code=「0」；data 长度>1 且＝该行 candidate_count；selected=true 的项恰 1 条且 jobId＝该行 job_id（SwJobMatchAppService.java:594）；totalQuota 与 t_sw_std_job_ref.total_quota 逐行相等（多候选可查 BR-002）"
+    },
+    {
+     "no": "m03-s06-c02",
+     "kind": "正常",
+     "params": "matchId=${BWTEST_MATCH_ID_UNMATCHED}（未匹配行）",
+     "expect": "code=「0」；data 每项 selected 为 false 且类型是布尔而非 null（boolean 基本类型 CandidateVO.java:49）；该行 job_id 为 NULL 故无项为 true（判定式 SwJobMatchAppService.java:594）"
+    },
+    {
+     "no": "m03-s06-c03",
+     "kind": "正常",
+     "params": "matchId=${BWTEST_MATCH_ID} 连续调用两次",
+     "expect": "两次 data 的 jobId 序列与 selected 分布逐项相同——只读接口无副作用，不改变 t_sw_job_match 任何列（本接口无 @OperateLog、无写路径，SwJobMatchController.java:312-317）"
+    },
+    {
+     "no": "m03-s06-c04",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "（整条不上送 matchId）",
+     "expect": "HTTP 200＋code=「1」＋msg=「匹配结果ID不能为空」（SwJobMatchAppService.java:573-575）；禁断 400/403/500（契约表 §〇 失败码行）"
+    },
+    {
+     "no": "m03-s06-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "matchId=（空串）",
+     "expect": "HTTP 200＋code=「1」＋msg=「匹配结果ID不能为空」，与 c04 同分支（非空校验先于查库，SwJobMatchAppService.java:573-575），不得断成「匹配结果不存在：」"
+    },
+    {
+     "no": "m03-s06-c06",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "matchId=00000000-0000-0000-0000-000000000000",
+     "expect": "HTTP 200＋code=「1」＋msg=「匹配结果不存在：00000000-0000-0000-0000-000000000000」，全角冒号且拼入入参原值（SwJobMatchAppService.java:576-579）；空串与非 UUID 串都走此分支或判空分支，无格式校验（契约表 code_note 行）"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s07",
+   "name": "匹配汇总计数七项自洽与跨接口对账",
+   "api_id": "API-m03-12",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "projectId 必填与不存在返回全 0",
+    "两来源自洽式",
+    "与 load.do 计数对账",
+    "multiCandidateCount 口径"
+   ],
+   "data": "工程 ${BWTEST_PROJECT_ID}（已重算，含 QUOTA/PROPOSAL 两来源与多候选行）",
+   "precondition": "bwTicket 已登录；工程 ${BWTEST_PROJECT_ID} 已重算且 t_sw_job_match 中同时存在 QUOTA 与 PROPOSAL 两种 source_type 的行",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/summary.do?projectId=${BWTEST_PROJECT_ID}（query 传参，web/src/api/matchjob.js:79）",
+   "expect_note": "七项计数逐项与库内 count 对账，并与 load.do 同条件 count 交叉，禁只断 7 个键存在",
+   "cover": "多接口联动｜summary.do 七项计数的自洽式、与 match/load.do 及库内 count 的交叉对账与违例入参",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}／P-NOT-EXIST-0001／空串／缺省",
+     "derive": "契约表 API-m03-12 projectId 行：仅 trim().isEmpty() 校验、不校验存在性，不存在返回全 0（SwJobMatchAppService.java:643-645，err_impl 行）"
+    },
+    {
+     "param": "对账基线",
+     "value": "API-m03-08 match/load.do 同工程无其它筛选的 data.count",
+     "derive": "契约表 API-m03-12 resp_fields 行：quotaTotal+proposalTotal＝不带筛选的 load.do data.count"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST summary.do?projectId=${BWTEST_PROJECT_ID}",
+     "expect": "code=「0」；data 含 quotaTotal/quotaMatched/quotaUnmatched/proposalTotal/proposalMatched/proposalUnmatched/multiCandidateCount 七项且均为 int 非 null（MatchSummaryVO 组装 SwJobMatchAppService.java:642-661）"
+    },
+    {
+     "no": 2,
+     "action": "校验两条自洽式",
+     "expect": "quotaTotal＝quotaMatched+quotaUnmatched 且 proposalTotal＝proposalMatched+proposalUnmatched（组装式 SwJobMatchAppService.java:653-658）"
+    },
+    {
+     "no": 3,
+     "action": "与 API-m03-08 match/load.do 交叉：body={\"projectId\":\"${BWTEST_PROJECT_ID}\"} 取 data.count",
+     "expect": "load.do data.count＝quotaTotal+proposalTotal（同一 project_id 条件，SwJobMatch_SqlMap.xml:83-85 与 countByTypeAndStatus 同表同条件）"
+    },
+    {
+     "no": 4,
+     "action": "SELECT candidate_count FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}' 统计 >1 的行数",
+     "expect": "该行数＝data.multiCandidateCount（条件 project_id = ? and candidate_count > 1，SwJobMatch_SqlMap.xml:145-148）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s07-c01",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}",
+     "expect": "HTTP 200＋code=「0」；七项齐备且两条自洽式成立（SwJobMatchAppService.java:653-658）；quotaTotal＝库内 project_id＋source_type='QUOTA' 行数（4 次 countByTypeAndStatus 组装 :642-661）"
+    },
+    {
+     "no": "m03-s07-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID} ＋对照组 load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"sourceType\":\"QUOTA\",\"matchStatus\":\"MATCHED\"}",
+     "expect": "summary.data.quotaMatched＝load.do 该组合条件的 data.count（同表同条件，SwJobMatch_SqlMap.xml:86-91）；proposalUnmatched 同法对 matchStatus=UNMATCHED＋sourceType=PROPOSAL 的 count"
+    },
+    {
+     "no": "m03-s07-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID} ＋对照组 load.do body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"candidateMoreThanOne\":true}",
+     "expect": "summary.data.multiCandidateCount＝load.do 该条件的 data.count（两处共用 candidate_count>1 判定，SwJobMatch_SqlMap.xml:101-103、:145-148）"
+    },
+    {
+     "no": "m03-s07-c04",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": "（整条不上送 projectId）",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」（SwJobMatchAppService.java:643-645 → SwJobMatchController.java:333-334）；data 不返回半截计数对象"
+    },
+    {
+     "no": "m03-s07-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=（空串）",
+     "expect": "HTTP 200＋code=「1」＋msg=「工程ID不能为空」——空串与缺省同分支（trim().isEmpty()，SwJobMatchAppService.java:643-645），不得返回七个 0 的成功包络"
+    },
+    {
+     "no": "m03-s07-c06",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": "projectId=P-NOT-EXIST-0001",
+     "expect": "HTTP 200＋code=「0」＋七项全为 0——不校验工程存在性，count 命中 0 行即组装全 0（契约表 API-m03-12 err_impl 行），与 run.do 的工程不存在文案不同路径"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s08",
+   "name": "标准作业条目分页核对（只读条目库＋排序白名单）",
+   "api_id": "API-m03-19",
+   "uc": "UC-001 按定额编码匹配标准作业条目",
+   "dims": [
+    "五个业务筛选项",
+    "quota_code 一码多条目",
+    "响应 VO 裁剪列",
+    "pageOffset/pageSize 夹逼",
+    "sortName/sortOrder 白名单"
+   ],
+   "data": "t_sw_std_job_ref 为 docs/sql/03-init-data.sql 预置样例 12 条（source_lib 全为 SAMPLE，job_code 唯一）；「隔离开关」子串命中 4 条、quota_code=Q-GLK-110 命中 3 条（BR-002 一码多条目）；110kV＋变压器组合命中 1 条",
+   "precondition": "bwTicket 已登录；docs/sql/03-init-data.sql 已装载 t_sw_std_job_ref 样例 12 条（含 quota_code 重复行 Q-GLK-110×3，见 docs/sql/03-init-data.sql LARI-15 段）",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/stdJob/load.do　body={\"jobCode\":\"${BWTEST_JOB_CODE}\"}（bw-table 直连 web/src/views/matchjob/stdJob/index.vue:17）",
+   "expect_note": "断 items 命中条件＋count 对账＋VO 已裁剪列不外泄，排序违例断失败包络文案逐字",
+   "cover": "单接口｜stdJob/load.do 五个筛选项与一码多条目、分页夹逼、排序白名单违例，以及隐藏列不外泄",
+   "params": [
+    {
+     "param": "jobCode／quotaCode",
+     "value": "${BWTEST_JOB_CODE}（唯一）／${BWTEST_QUOTA_CODE}（≥2 行）",
+     "derive": "契约表 API-m03-19 行：jobCode 走唯一键 uk_job_code、quotaCode 走 idx_quota_code 且不唯一（docs/sql/01-ddl.sql:182、:183；BR-002）"
+    },
+    {
+     "param": "jobName",
+     "value": "隔离开关（子串，样例内命中 4 条）",
+     "derive": "契约表 API-m03-19 jobName 行：like concat('%',#{jobName},'%')（SwStdJobRef_SqlMap.xml:73-75）；子串取 docs/sql/03-init-data.sql 预置 job_name 实际含有的串"
+    },
+    {
+     "param": "voltageLevel／deviceType／sourceLib",
+     "value": "110kV／变压器／SAMPLE",
+     "derive": "契约表 API-m03-19 对应行：三者均等值、非字典不校验（SwStdJobRef_SqlMap.xml:79-87）；sourceLib 实值取 docs/sql/03-init-data.sql 预置的 SAMPLE（DDL 列注释枚举 STD_JOB_PRICE/STD_MATERIAL/DEVICE_PRICE 与样例实值不同，样例段用 SAMPLE）"
+    },
+    {
+     "param": "pageOffset／pageSize／sortName／sortOrder",
+     "value": "1、2、-1／缺省、100、500／jobCode、syncTime、drop table／DESC、descending",
+     "derive": "契约表 API-m03-19 分页排序行：pageSize 空或 <1→20、>100 夹 100（SwStdJobRefAppService.java:121-128，常量 :40/:43）；排序白名单（SortParamSanitizer.java:96-106、:88-94）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST stdJob/load.do body={}",
+     "expect": "code=「0」；data.items.length=min(20, 全表行数)（缺省页大小 SwStdJobRefAppService.java:121-128；样例 12 条 < 20 故返回 12）、data.count＝SELECT count(*) FROM t_sw_std_job_ref 全表行数；items 按 t.job_code ASC, t.id ASC 排序（SwStdJobRef_SqlMap.xml:28）"
+    },
+    {
+     "no": 2,
+     "action": "核对 items[] 的键集合",
+     "expect": "每项仅含 id/jobCode/jobName/quotaCode/voltageLevel/deviceType/jobUnit/laborQuota/materialQuota/machineQuota/totalQuota 十一键，不含 syncTime、sourceLib 与审计列（StdJobVO.java:22-53 字段清单，投影 SwStdJobRefAppService.java:141-154）"
+    },
+    {
+     "no": 3,
+     "action": "body={\"sortName\":\"drop table\"}",
+     "expect": "HTTP 200＋code=「1」＋msg=「不支持的排序字段: drop table」，data=null——未命中实体字段名的串不进入 ORDER BY（SortParamSanitizer.java:96-106，文案 :103）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s08-c01",
+     "kind": "正常",
+     "params": "body={}（全缺省）",
+     "expect": "HTTP 200＋code=「0」；items.length=min(20, 全表行数)（缺省 pageSize=20，样例 12 条 < 20 故返回 12）、data.count＝t_sw_std_job_ref 全表行数；items[0].jobCode＝库内 job_code 最小值（默认排序 SwStdJobRef_SqlMap.xml:28）"
+    },
+    {
+     "no": "m03-s08-c02",
+     "kind": "正常",
+     "params": "body={\"jobCode\":\"${BWTEST_JOB_CODE}\"}",
+     "expect": "code=「0」；items.length=1 且 items[0].jobCode＝${BWTEST_JOB_CODE}、data.count=1（等值命中唯一键 uk_job_code，SwStdJobRef_SqlMap.xml:70-72；docs/sql/01-ddl.sql:182）"
+    },
+    {
+     "no": "m03-s08-c03",
+     "kind": "正常",
+     "params": "body={\"quotaCode\":<条目库内重复的 quota_code（样例为 Q-GLK-110，命中 3 条）>}",
+     "expect": "code=「0」；items.length≥2 且每项 quotaCode＝入参（该列不唯一、允许一码多条目，SwStdJobRef.java:25-26；docs/sql/01-ddl.sql:183 为普通索引；BR-002；重复实值取样自 docs/sql/03-init-data.sql LARI-15 段）"
+    },
+    {
+     "no": "m03-s08-c04",
+     "kind": "正常",
+     "params": "body={\"jobName\":\"隔离开关\",\"pageOffset\":1,\"pageSize\":2}",
+     "expect": "code=「0」；items.length=2 且每项 jobName 均包含子串「隔离开关」（like 语义 SwStdJobRef_SqlMap.xml:73-75；样例命中 4 条）；data.count＝库内 job_name like '%隔离开关%' 行数＝4（>pageSize，证明 count 不随 pageSize 变化）"
+    },
+    {
+     "no": "m03-s08-c05",
+     "kind": "正常",
+     "params": "body={\"voltageLevel\":\"110kV\",\"deviceType\":\"变压器\"}",
+     "expect": "code=「0」；items 每项 voltageLevel=「110kV」且 deviceType=「变压器」（两个等值条件 AND，SwStdJobRef_SqlMap.xml:79-84；样例命中 JOB-BYQ-001）；两列均非字典，故不断字典表存在该值；库内命中 0 行时本用例记因为数据前置不足"
+    },
+    {
+     "no": "m03-s08-c06",
+     "kind": "正常",
+     "params": "body={\"sourceLib\":\"SAMPLE\"}",
+     "expect": "code=「0」；data.count＝库内 source_lib='SAMPLE' 行数（SQL 条件在 SwStdJobRef_SqlMap.xml:85-87；预置样例 12 条全部 source_lib='SAMPLE'，docs/sql/03-init-data.sql 幂等清理段亦按该值删），但 items[] 内不出现 sourceLib 与 syncTime 键（VO 裁剪 StdJobVO.java:9-11、SwStdJobRefAppService.java:141-154；页面搜索区也无该字段 custom.js:13-17）"
+    },
+    {
+     "no": "m03-s08-c07",
+     "kind": "正常",
+     "params": "body={\"pageOffset\":2,\"pageSize\":5,\"sortName\":\"jobCode\",\"sortOrder\":\"DESC\"}",
+     "expect": "code=「0」；items.length＝min(5, max(0, count-5))（第 2 页行偏移＝(pageOffset-1)*pageSize，PageParamSupport.java:52-54），且 items 的 jobCode 序列为逆序（方向大小写不敏感归一，SortParamSanitizer.java:88-94）"
+    },
+    {
+     "no": "m03-s08-c08",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "body={\"pageOffset\":-1,\"pageSize\":0}",
+     "expect": "code=「0」而非报错：pageSize=0 归一为 20、pageOffset=-1 归一为第 1 页（SwStdJobRefAppService.java:121-128；PageParamSupport.java:52-54），items 与全缺省请求逐条相同"
+    },
+    {
+     "no": "m03-s08-c09",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": "body={\"pageOffset\":1,\"pageSize\":500}",
+     "expect": "code=「0」；items.length=min(100, count)——500 夹到上限 100 而非按 500 返回（夹逼 SwStdJobRefAppService.java:121-128，常量 :40/:43）；样例 12 条 < 100，故期望取 min(100,count)＝12 而非写死 100"
+    },
+    {
+     "no": "m03-s08-c10",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "body={\"sortName\":\"drop table\"}",
+     "expect": "HTTP 200＋code=「1」＋msg=「不支持的排序字段: drop table」（SortParamSanitizer.java:103），data=null；禁断 500（契约表 §〇 失败码行）"
+    },
+    {
+     "no": "m03-s08-c11",
+     "kind": "异常",
+     "violate": "格式",
+     "params": "body={\"sortName\":\"jobCode\",\"sortOrder\":\"descending\"}",
+     "expect": "HTTP 200＋code=「1」＋msg=「排序方向仅支持 asc / desc: descending」（SortParamSanitizer.java:91），data=null——不退化为默认排序返回数据"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s09",
+   "name": "重算幂等、工程隔离与落库守恒（BR-008）",
+   "api_id": "API-m03-07",
+   "uc": "UC-002 按技术实施方案匹配工作量",
+   "dims": [
+    "重复调用幂等",
+    "跨工程隔离",
+    "落库行数守恒",
+    "批插分片",
+    "mode 空白值兜底"
+   ],
+   "data": "两个在册工程 ${BWTEST_PROJECT_ID} 与 ${BWTEST_PROJECT_ID_OTHER}（后者用于隔离对照；行数 >500 时启用分片对照）",
+   "precondition": "bwTicket 已登录；已对 ${BWTEST_PROJECT_ID} 与 ${BWTEST_PROJECT_ID_OTHER} 各完成一次 mode=ALL 重算，并留存两工程 t_sw_job_match 的行数与 id 集合指纹",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/run.do?projectId=${BWTEST_PROJECT_ID}&mode=ALL（重复调用，对照工程 ${BWTEST_PROJECT_ID_OTHER}）",
+   "expect_note": "断三次回执一致＋两工程落库指纹不变，证明重算只影响入参工程且重复调用不累积行",
+   "cover": "多接口联动｜run.do 重复调用幂等与跨工程隔离，落库行数守恒、批插分片与 mode 空白值兜底",
+   "restore": "重算＝按 project_id 先删后插（SwJobMatchAppService.java:258、SwJobMatch_SqlMap.xml:238），本场景重复调用不改变终态；收尾对两工程各跑一次 mode=ALL 回到收敛态",
+   "params": [
+    {
+     "param": "projectId",
+     "value": "${BWTEST_PROJECT_ID}（主）／${BWTEST_PROJECT_ID_OTHER}（对照，只读指纹）",
+     "derive": "契约表 API-m03-07 projectId 行（SwJobMatchAppService.java:233-239）；隔离判据＝删除与插入均以 project_id 为界（SwJobMatch_SqlMap.xml:238）"
+    },
+    {
+     "param": "mode",
+     "value": "ALL／（单个空格）",
+     "derive": "契约表 API-m03-07 mode 行：trim().toUpperCase() 后仅 QUOTA/PROPOSAL 保留，其它静默退 ALL（SwJobMatchAppService.java:826-835）"
+    },
+    {
+     "param": "指纹口径",
+     "value": "count(*) ＋ group_concat(id ORDER BY id) 的散列",
+     "derive": "表结构.md §m03 t_sw_job_match 无业务唯一键，故用行集指纹而非主键去重判定幂等"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "记录两工程基线：SELECT project_id, count(*), group_concat(id ORDER BY id) FROM t_sw_job_match WHERE project_id IN ('${BWTEST_PROJECT_ID}','${BWTEST_PROJECT_ID_OTHER}') GROUP BY project_id",
+     "expect": "两工程行数分别＝各自 API-m03-12 summary.do 的 quotaTotal+proposalTotal（同表同条件，SwJobMatchAppService.java:642-661）"
+    },
+    {
+     "no": 2,
+     "action": "对 ${BWTEST_PROJECT_ID} 连续调用 run.do（mode=ALL）三次，每次记录回执与库内指纹",
+     "expect": "三次 data.matchedCount/unmatchedCount/multiCandidateCount 完全相同；工程行数在三次调用后与基线相同——先删后插等量、无累积（SwJobMatchAppService.java:258、:274）"
+    },
+    {
+     "no": 3,
+     "action": "重算结束后复核 ${BWTEST_PROJECT_ID_OTHER} 的行数与 id 指纹",
+     "expect": "对照工程行数与指纹逐字节不变——删除与插入只按入参 project_id（SwJobMatch_SqlMap.xml:238），匹配以工程为单位独立执行（BR-008，需求 §6.1 规则表）"
+    },
+    {
+     "no": 4,
+     "action": "重算返回后立刻查库：SELECT count(*) FROM t_sw_job_match WHERE project_id='${BWTEST_PROJECT_ID}' AND match_status='MATCHED' AND job_id IS NULL",
+     "expect": "该行数为 0——回执成功即落库完整，删除与批量插入全程单事务、无中间态可被读到（事务边界 SwJobMatchAppService.java:231）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s09-c01",
+     "kind": "异常",
+     "violate": "重复",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=ALL（同一入参连续第 2、3 次调用）",
+     "expect": "三次 code 均为「0」且三计数相同；t_sw_job_match 该工程行数与首次重算后相同（先删后插等量，SwJobMatchAppService.java:258、:274）；该表无业务唯一键仍能保持无重复行（表结构.md §m03 t_sw_job_match 键定义）"
+    },
+    {
+     "no": "m03-s09-c02",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=ALL ＋对照查 ${BWTEST_PROJECT_ID_OTHER} 指纹",
+     "expect": "对照工程 project_id 的行数与 id 集合指纹不变（删除条件只含 project_id，SwJobMatch_SqlMap.xml:238）；对照工程 summary 七项与重算前逐项相等（BR-008 工程级隔离，需求 §6.1 规则表）"
+    },
+    {
+     "no": "m03-s09-c03",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=ALL ＋重算后立即查库",
+     "expect": "库内该工程行数＝data.matchedCount+data.unmatchedCount（回执由实际落库结果统计，SwJobMatchAppService.java:463-485）；match_status 只出现 MATCHED/UNMATCHED 两值（码表 SW_MATCH_STATUS，docs/sql/02-dict.sql:107-108）"
+    },
+    {
+     "no": "m03-s09-c04",
+     "kind": "正常",
+     "params": "projectId=${BWTEST_PROJECT_ID_BIG}&mode=ALL（该工程定额条目数 >500 时执行）",
+     "expect": "code=「0」且落库行数＝回执 matchedCount+unmatchedCount——每批 500 条分批插入不丢行、不重复（batchInsert 分片 SwJobMatchAppService.java:717-722，批大小常量 :113）"
+    },
+    {
+     "no": "m03-s09-c05",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "projectId=${BWTEST_PROJECT_ID}&mode=%20（mode 只上送一个空格）",
+     "expect": "code=「0」而非参数报错：mode 经 trim().toUpperCase() 归一为空串后不属 QUOTA/PROPOSAL，静默退回 ALL 全量重算（SwJobMatchAppService.java:826-835），三计数与 mode=ALL 逐项相等"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s10",
+   "name": "匹配结果写入口拒绝族（六个写端点固定文案）",
+   "api_id": "API-m03-01",
+   "uc": "无对应测试用例（界面只读治理，需求 §4.1 无写入口用例）",
+   "dims": [
+    "六个写端点逐个可达",
+    "拒绝文案逐字",
+    "data 为 null",
+    "HTTP 200 非 403/500",
+    "空请求体绑定失败"
+   ],
+   "data": "t_sw_job_match 全表行数与工程 ${BWTEST_PROJECT_ID} 行数的基线指纹（断言零写入）",
+   "precondition": "bwTicket 已登录；已记录 t_sw_job_match 全表行数与 project_id=${BWTEST_PROJECT_ID} 行数的基线指纹",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/add.do｜save.do｜delete.do｜deleteBatch.do｜edit.do｜update.do　body={}（Content-Type: application/json）",
+   "expect_note": "六端点断同一固定文案逐字相等＋data=null＋零写入，禁按成功包络断言",
+   "cover": "单接口｜匹配结果六个写端点的固定拒绝文案、data 为空与零写入，以及空请求体的绑定失败态",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（六个端点各一次）",
+     "derive": "契约表 API-m03-01～06 行：@RequestBody 未标 required=false，有 body 时入参被整体忽略、无 @Valid（SwJobMatchController.java:91、:103、:115、:127、:139、:151）"
+    },
+    {
+     "param": "请求体内任意业务字段",
+     "value": "{\"projectId\":\"${BWTEST_PROJECT_ID}\",\"matchStatus\":\"MATCHED\"}（不参与校验）",
+     "derive": "契约表 API-m03-01 rows 第 2 行：字段不校验、不落库（实体 SwJobMatch.java:40-120 无校验注解）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "逐个 POST /matchjob/add.do、save.do、delete.do、deleteBatch.do、edit.do、update.do，body 均为 {}",
+     "expect": "六次均 HTTP 200＋code=「1」＋msg 逐字＝「匹配结果仅由 /matchjob/run.do 重算写入，不支持单行新增/修改/删除」（文案 SwJobMatchController.java:161，判定行 :160-162），data 均为 null"
+    },
+    {
+     "no": 2,
+     "action": "六次调用后复核库内指纹",
+     "expect": "t_sw_job_match 全表行数与 project_id=${BWTEST_PROJECT_ID} 行数、id 集合指纹均与基线相同（方法体单行 return readOnlyRejected()，:92、:104，SQL 未被触达）"
+    },
+    {
+     "no": 3,
+     "action": "POST /matchjob/add.do 上送 0 字节请求体",
+     "expect": "HTTP 400（@RequestBody 默认 required，进入消息转换器即失败，契约表 §〇 请求编码行），不是 HTTP 200＋code=「1」"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s10-c01",
+     "kind": "正常",
+     "params": "POST /matchjob/add.do　body={}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字＝「匹配结果仅由 /matchjob/run.do 重算写入，不支持单行新增/修改/删除」＋data=null（SwJobMatchController.java:161）；库内行数与基线相同（方法体 :92）"
+    },
+    {
+     "no": "m03-s10-c02",
+     "kind": "正常",
+     "params": "POST /matchjob/save.do　body={\"projectId\":\"${BWTEST_PROJECT_ID}\",\"matchStatus\":\"MATCHED\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（判定行 SwJobMatchController.java:160-162）；业务字段被整体忽略、不落库（方法体 :104），库内该工程行数与基线相同"
+    },
+    {
+     "no": "m03-s10-c03",
+     "kind": "正常",
+     "params": "POST /matchjob/delete.do　body={\"id\":\"${BWTEST_MATCH_ID}\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwJobMatchController.java:161）；delete SQL 未被触达，该 matchId 行仍在库（方法体 :116 单行 return），禁断 403/500"
+    },
+    {
+     "no": "m03-s10-c04",
+     "kind": "正常",
+     "params": "POST /matchjob/deleteBatch.do　body={\"ids\":[\"${BWTEST_MATCH_ID}\",\"X\"...]}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwJobMatchController.java:161）；无 ID 个数上限与逐个存在性校验（入参 com.bw.core.dto.IdsReq 被整体忽略，方法体 :128），库内行数不变"
+    },
+    {
+     "no": "m03-s10-c05",
+     "kind": "正常",
+     "params": "POST /matchjob/edit.do　body={\"id\":\"${BWTEST_MATCH_ID}\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwJobMatchController.java:161）；data=null 且不返回 item/dicItems 编辑初始化结构（方法体 :140），与 API-m03-09 index.do 的字典返回不同"
+    },
+    {
+     "no": "m03-s10-c06",
+     "kind": "正常",
+     "params": "POST /matchjob/update.do　body={\"id\":\"${BWTEST_MATCH_ID}\",\"matchStatus\":\"UNMATCHED\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwJobMatchController.java:161）；选择性更新 SQL 未被触达（方法体 :152），该 matchId 的 match_status 列值不变"
+    },
+    {
+     "no": "m03-s10-c07",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "POST /matchjob/add.do　0 字节 body",
+     "expect": "HTTP 400 绑定失败（@RequestBody required，空 body 在消息转换阶段即拒绝，契约表 §〇 请求编码行），不得出现 code=「1」的拒绝文案——两者是不同层级，禁混断"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s11",
+   "name": "标准作业条目写入口拒绝族（三库同步维护，业务侧无写路径）",
+   "api_id": "API-m03-13",
+   "uc": "无对应测试用例（界面只读治理，需求 §4.1 无条目写入口用例）",
+   "dims": [
+    "六个 stdJob 写端点逐个可达",
+    "条目族固定文案逐字",
+    "data 为 null",
+    "零写入含唯一键不校验",
+    "空请求体绑定失败"
+   ],
+   "data": "t_sw_std_job_ref 全表行数与 ${BWTEST_JOB_CODE} 所在行的基线指纹（断零写入与唯一键不被触达）",
+   "precondition": "bwTicket 已登录；已记录 t_sw_std_job_ref 全表行数、uk_job_code 集合与 ${BWTEST_JOB_CODE} 整行的基线指纹",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/stdJob/add.do｜save.do｜delete.do｜deleteBatch.do｜edit.do｜update.do　body={}（Content-Type: application/json）",
+   "expect_note": "六端点断条目族固定文案逐字相等＋data=null＋条目表零变化，禁按成功包络或唯一键报错断言",
+   "cover": "单接口｜stdJob 六个写端点的条目族拒绝文案、data 为空与条目表零变化，以及空请求体绑定失败",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（六个端点各一次）",
+     "derive": "契约表 API-m03-13～18 行：@RequestBody 未标 required=false、入参被整体忽略（SwStdJobRefController.java:73、:85、:97、:109、:121、:133）"
+    },
+    {
+     "param": "请求体内任意业务字段",
+     "value": "{\"jobCode\":\"${BWTEST_JOB_CODE}\",\"jobName\":\"重复编码试探\"}",
+     "derive": "契约表 API-m03-13 rows 第 2 行：实体无校验注解、不落库（SwStdJobRef.java:35-83）；用重复 jobCode 试探唯一键 uk_job_code（docs/sql/01-ddl.sql:182）是否被触达"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "逐个 POST /matchjob/stdJob/add.do、save.do、delete.do、deleteBatch.do、edit.do、update.do，body 均为 {}",
+     "expect": "六次均 HTTP 200＋code=「1」＋msg 逐字＝「标准作业条目由三库同步维护，业务侧只读，不支持单行新增/修改/删除」（文案 SwStdJobRefController.java:143，判定行 :142-144），data 均为 null"
+    },
+    {
+     "no": 2,
+     "action": "六次调用后复核条目表指纹",
+     "expect": "t_sw_std_job_ref 行数、job_code 唯一键集合与 ${BWTEST_JOB_CODE} 整行逐列与基线相同——方法体单行 return readOnlyRejected()（:74、:86），插入与删除 SQL（SwStdJobRef_SqlMap.xml:186、:197）未被触达"
+    },
+    {
+     "no": 3,
+     "action": "用已存在的 ${BWTEST_JOB_CODE} 作 jobCode 再打一次 add.do",
+     "expect": "仍是 HTTP 200＋code=「1」＋同一条目族文案，不出现唯一键冲突或 DuplicateKey 文案——uk_job_code 校验根本未执行（契约表 API-m03-13 desc 行，docs/sql/01-ddl.sql:182）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s11-c01",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/add.do　body={\"jobCode\":\"${BWTEST_JOB_CODE}\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字＝「标准作业条目由三库同步维护，业务侧只读，不支持单行新增/修改/删除」＋data=null（SwStdJobRefController.java:143）；job_code 唯一键集合与基线相同（方法体 :74）"
+    },
+    {
+     "no": "m03-s11-c02",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/save.do　body={}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（判定行 SwStdJobRefController.java:142-144）；形参 mainModel 被整体忽略（方法体 :86），t_sw_std_job_ref 行数不变"
+    },
+    {
+     "no": "m03-s11-c03",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/delete.do　body={\"id\":\"${BWTEST_JOB_ID}\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwStdJobRefController.java:143）；该 jobId 行仍在库、逐列不变（删除 SQL SwStdJobRef_SqlMap.xml:186 未被触达，方法体 :98），禁断 403/500"
+    },
+    {
+     "no": "m03-s11-c04",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/deleteBatch.do　body={\"ids\":[]}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwStdJobRefController.java:143）——空 ids 数组同样先被拒绝，不进入批量分支（入参 com.bw.core.dto.IdsReq 被整体忽略，方法体 :110）"
+    },
+    {
+     "no": "m03-s11-c05",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/edit.do　body={\"id\":\"${BWTEST_JOB_ID}\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwStdJobRefController.java:143）；data=null 且不返回 item/dicItems（方法体 :122），与 API-m03-20 index.do 的空字典返回是两条不同路径"
+    },
+    {
+     "no": "m03-s11-c06",
+     "kind": "正常",
+     "params": "POST /matchjob/stdJob/update.do　body={\"id\":\"${BWTEST_JOB_ID}\",\"jobName\":\"改名试探\"}",
+     "expect": "HTTP 200＋code=「1」＋msg 逐字同 c01（SwStdJobRefController.java:143）；选择性更新 SQL 未被触达，该行 job_name 保持基线值（SwStdJobRef_SqlMap.xml:197、方法体 :134）"
+    },
+    {
+     "no": "m03-s11-c07",
+     "kind": "异常",
+     "violate": "空值",
+     "params": "POST /matchjob/stdJob/add.do　0 字节 body",
+     "expect": "HTTP 400（@RequestBody required，空 body 在消息转换阶段失败，契约表 §〇 请求编码行），不得返回 HTTP 200＋条目族文案——层级不同，禁混断"
+    }
+   ]
+  },
+  {
+   "sid": "m03-s12",
+   "name": "标准作业条目查询区初始化（空字典与匹配页字典对照）",
+   "api_id": "API-m03-20",
+   "uc": "无对应测试用例（查询区初始化，需求 §4.1 无独立用例）",
+   "dims": [
+    "请求体形态",
+    "dicItems 为空数组",
+    "与 match/index.do 两组字典的差"
+   ],
+   "data": "无需业务数据（字典构造不查业务表，SwStdJobRefAppService.java:71-74）",
+   "precondition": "bwTicket 已登录；本接口为框架继承端点、未被本类覆盖（SwStdJobRefController.java:42 路径前缀、:43 无 index 覆盖）",
+   "request": "POST ${BWTEST_BASE_URL}/matchjob/stdJob/index.do　body={}（web/src/api/matchjob.js:92）",
+   "expect_note": "只断 data.dicItems＝空数组这一仓内可证事实；框架在 data 内另附的键不断言（未取证）",
+   "cover": "多接口联动｜stdJob/index.do 空字典与 match/index.do 两组字典的差，框架继承端点的可证面边界",
+   "params": [
+    {
+     "param": "请求体整体",
+     "value": "{}（前端原样传空对象）",
+     "derive": "契约表 API-m03-20 行：框架 index 模型入参、业务侧无自定义校验（web/src/api/matchjob.js:92-95）"
+    }
+   ],
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST stdJob/index.do body={}",
+     "expect": "HTTP 200＋code=「0」；data.dicItems 为空数组 []（getDics 返回 new ArrayList<>()，SwStdJobRefAppService.java:71-74），即本页无下拉数据源"
+    },
+    {
+     "no": 2,
+     "action": "对照调用 API-m03-09 POST /matchjob/match/index.do body={}",
+     "expect": "match/index.do 的 data.dicItems 长度＝2（sourceType/matchStatus 两组，SwJobMatchAppService.java:177-191），stdJob/index.do 的＝0——两页字典差异是代码事实而非环境差异"
+    },
+    {
+     "no": 3,
+     "action": "把 stdJob/index.do 返回的 data 键集合与前端消费面对账",
+     "expect": "前端封装只读 dicItems（web/src/api/matchjob.js:92），且 web/src/views 下无任何引用 initSwStdJobIndex 的视图（grep 无命中，SwStdJobRefController.java:42-43 亦未覆盖 index），故框架另附键（如 item）不断言、不写进用例期望"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m03-s12-c01",
+     "kind": "正常",
+     "params": "body={}　（Content-Type: application/json）",
+     "expect": "HTTP 200＋code=「0」；data.dicItems=[]（长度为 0 的数组而非 null，SwStdJobRefAppService.java:71-74）；本接口无 @OperateLog 注解（与 load.do 的 @OperateLog 相对照，SwStdJobRefController.java:165-167）"
+    },
+    {
+     "no": "m03-s12-c02",
+     "kind": "正常",
+     "params": "body={} ＋对照组 POST /matchjob/match/index.do body={}",
+     "expect": "两次均 code=「0」；len(stdJob/index.dicItems)=0 且 len(match/index.dicItems)=2（SwStdJobRefAppService.java:71-74 与 SwJobMatchAppService.java:177-191），差值来自各自 getDics 实现"
+    },
+    {
+     "no": "m03-s12-c03",
+     "kind": "正常",
+     "params": "body={} 连续调用两次",
+     "expect": "两次 data.dicItems 均为空数组且 data 的键集合相同——只读初始化无副作用（框架继承端点无写路径，SwStdJobRefController.java:42-43 未覆盖 index）"
+    }
+   ]
+  }
+ ]
+}
