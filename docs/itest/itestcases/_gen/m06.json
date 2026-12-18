@@ -1,0 +1,1783 @@
+{
+ "module": {
+  "id": "m06",
+  "name": "对比成果输出"
+ },
+ "overview": {
+  "scope": "m06 对比成果输出（后端包 com.bw.test.result）7 接口：API-m06-01~07（读侧聚合查询×3＋成果页初始化＋批量/单工程导出＋导出进度）。模块无自有业务表、无写接口（继承写方法恒抛 UnsupportedOperationException），全链路只读＋文件流。",
+  "notes": "策略缺口留痕：docs/itest/测试文档/md/测试策略/ 目录不在盘（上游未转换）＝本模块按「无策略页签」照常推进（禁臆造、禁改名，member 口径 2026-11-24），已登缺陷 test-m06-01（docs/itest/bug/LARI-4-8mod/test-m06-01.md）；禁填「五类输入齐备」。在盘人写 docs/itest/测试文档/测试策略.md（147B）仅 3 条口径（①PDF/Excel/Word/BT1 导入 100MB 报错不得阻断有效行②结算优先③定额编码精确一致其他跳过），逐条核对均作用于导入/匹配侧（m01/m04/m05），对 m06 查询与导出无直接可落项，故不据此造策略行。契约缺口照契约：BwResult code 常量仅测试断言级正证（接口清单 §3.3-1）；登录态失效通道（HTTP 401 vs 包络 code=401）框架 jar 无源码可证（§3.3-2），s05-c3 按契约 HTTP 401 断言、实测偏离即登 code 档缺陷；导出产物落库列（bw_attr_file）本仓无 DDL（表结构 §m06 缺口声明），断言只到响应内容/文件流层。禁猜清单生效：不引入任何契约外表的字段、错误码、权限串。异步全链路（真实任务 RUNNING→DONE 轮询）未覆盖：转后台需入选工程数＞async-threshold 缺省 50（SwResultAppService.java:190-191，application.yml 未声明该键），种子仅 2 个可导出工程且接口侧无阈值注入面，m06-s07 以契约钉死的未知 taskId 兜底口径覆盖进度接口面，真实异步任务留待环境具备阈值注入手段后补测。",
+  "api_doc": "docs/itest/上游材料/接口清单.md（§二 m06＋§三）＋docs/itest/上游材料/字段级参数契约表.md（§〇＋§m06），基线 commit=5e0fb579a1bece1d1638d5705c8ff75cc159e681",
+  "req_basis": "开发库 docs/requirements/LARI-5/06-对比成果输出.md（v3，@5e0fb57）＋00-全局.md",
+  "req_label": "开发库 docs/requirements/LARI-5/06",
+  "req_items": [
+   {
+    "uc": "m06-UC-001",
+    "name": "查询对比成果",
+    "sids": [
+     "m06-s01",
+     "m06-s02",
+     "m06-s03",
+     "m06-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m06-UC-002",
+    "name": "批量导出对比成果表",
+    "sids": [
+     "m06-s05",
+     "m06-s06",
+     "m06-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "m06-UC-003",
+    "name": "单工程导出对比成果表",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-001",
+    "name": "两张表固定结构",
+    "sids": [
+     "m06-s01",
+     "m06-s03",
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-002",
+    "name": "展示口径与落库结果一致不重算",
+    "sids": [
+     "m06-s01",
+     "m06-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-003",
+    "name": "批量导出范围＝DONE 且已匹配作业数>0",
+    "sids": [
+     "m06-s05",
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-004",
+    "name": "批量导出生成一个文件",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-005",
+    "name": "批量导出每工程分节含两张表",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-006",
+    "name": "单工程导出默认含两张表，全空仍出仅表头文件",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-007",
+    "name": "工作表名＝作业对比汇总表/装置性材料明细",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-008",
+    "name": "导出格式 xlsx、表头列名与页面一致",
+    "sids": [
+     "m06-s06",
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "uc": "BR-009",
+    "name": "筛选态导出并在表头注明筛选条件",
+    "sids": [
+     "m06-s06",
+     "m06-s08"
+    ],
+    "reason": ""
+   }
+  ]
+ },
+ "contract": [
+  {
+   "api_id": "API-m06-01",
+   "name": "分页查询作业对比汇总表",
+   "method": "POST",
+   "path": "/result/compare/load.do",
+   "envelope": "BwResult<PageResp<ResultCompareVO>>：{code,msg,data{items,count}}，code 为字符串 \"0\"/\"1\"（SwResultControllerTest.java:111/:114），HTTP 恒 200（导出失败路径除外，本接口无）；失败文案字段=msg（SwResultController.java:116）；data.count=0 时 data.items=null（SwResultAppService.java:240-241/:785-789）",
+   "auth": "仅登录态：请求头 bwTicket（web/src/config/index.js:72）；无接口级权限注解（SwResultController.java:74 类 javadoc 声明不加 @RequiresPermissions，全仓零真实命中）；/result/** 不在 authConfig.xml:4-23 免登清单",
+   "caller": "前端 web/src/api/result.js:36-40（页面 web/src/views/result/view/index.vue:19）",
+   "evidence": "SwResultController#loadCompare（SwResultController.java:107-118）@基线 5e0fb57",
+   "desc": "按工程分页查询作业对比汇总表（05 落库结果直读，不重算，BR-002），支持差异标记/命中维度/造价文件类型筛选与白名单排序",
+   "resp_fields": "data.items[] 18 字段（ResultCompareVO.java:36-87）：jobName/deviceUnit/jobLabor/jobMaterial/jobMachine/jobTotal/quotaCode/quotaLabor/quotaMaterial/quotaMachine/quotaTotal/diffLabor/diffMaterial/diffMachine/diffTotal/thresholdFlag/hitDimensions/diffReason；差异值不可计算时为 null 不填 0（ResultCompareVO.java:69-78）",
+   "err_impl": "工程ID不能为空（SwResultAppService.java:800-801）／不支持的排序字段: x（SortParamSanitizer.java:101-104）／排序方向仅支持 asc / desc: x（:88-94）——均 HTTP 200＋code=\"1\"＋msg；bwTicket 缺失/过期→HTTP 401（契约 m06-01 错误码枚举，通道细节见接口清单 §3.3-2）",
+   "code_note": "接口层只吞 IllegalArgumentException（SwResultController.java:114），其余异常走框架兜底（状态码本仓不可证，禁预设）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填；null/trim 后空→IllegalArgumentException(工程ID不能为空)；不做存在性校验，工程不存在返回空列表",
+     "source": "SwResultAppService.java:800-803（调用点 :224）；ResultCompareQuery.java:36-37",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "m06test-P-A",
+     "err": "空白→code=\"1\" msg=工程ID不能为空",
+     "effect": "无"
+    },
+    {
+     "field": "pageNo",
+     "type": "Integer",
+     "rule": "1-based 页码；仅当 pageOffset≤1 且 pageNo>1 时生效，否则第 1 页（m06 专属双键口径）",
+     "source": "SwResultAppService.java:854-862；ResultCompareQuery.java:39-40",
+     "desc": "备用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "3",
+     "err": "非正数等价第 1 页",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "1-based 页码（非行偏移），继承 BaseModel；>1 必然优先于 pageNo；框架 setter 归一 null→1，运行期永不为 null",
+     "source": "SwResultAppService.java:837-843/:855-857；SwResultAppServiceQueryTest.java:158-181",
+     "desc": "主用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "2",
+     "err": "<1 归一 1",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "null/≤0→20；>100→服务端夹紧 100 不报错；beginNum=(页码-1)×pageSize",
+     "source": "SwResultAppService.java:812-817（常量 :86/:89）、:832-834",
+     "desc": "页大小",
+     "req": "否",
+     "domain": "整数",
+     "example": "10",
+     "err": "非法值静默归一",
+     "effect": "每页行数"
+    },
+    {
+     "field": "sortName",
+     "type": "String",
+     "rule": "白名单＝SwCompareDetail 含父类反射字段名（camelCase），命中转 t.UPPER_SNAKE；空白走默认 t.threshold_flag ASC, t.diff_total DESC, t.id ASC；不命中→抛错",
+     "source": "SortParamSanitizer.java:96-106；SwResult_SqlMap.xml:35-44",
+     "desc": "排序字段",
+     "req": "否",
+     "domain": "实体字段名",
+     "example": "diffTotal",
+     "err": "→code=\"1\" msg=不支持的排序字段: <x>",
+     "effect": "排序"
+    },
+    {
+     "field": "sortOrder",
+     "type": "String",
+     "rule": "非空须 asc/desc（大小写不敏感），非法→抛错；通过后转小写",
+     "source": "SortParamSanitizer.java:88-94",
+     "desc": "排序方向",
+     "req": "否",
+     "domain": "asc/desc",
+     "example": "desc",
+     "err": "→code=\"1\" msg=排序方向仅支持 asc / desc: <x>",
+     "effect": "排序"
+    },
+    {
+     "field": "thresholdFlag",
+     "type": "String",
+     "rule": "空白不限制（trimToNull）；非空对 t.threshold_flag 等值匹配，无枚举白名单（码值表外只查空不报错）；字典 SW_DIFF_FLAG=NORMAL/OVER_THRESHOLD/INSUFFICIENT",
+     "source": "SwResultAppService.java:232/:907-909；SwResult_SqlMap.xml:91-93；docs/sql/02-dict.sql:167-169",
+     "desc": "差异标记筛选",
+     "req": "否",
+     "domain": "SW_DIFF_FLAG",
+     "example": "OVER_THRESHOLD",
+     "err": "表外值→count=0 不报错",
+     "effect": "结果集"
+    },
+    {
+     "field": "hitDimension",
+     "type": "String|String[]",
+     "rule": "多选：数组按顿号拼接（对象→null、空白→null），再按 [、,，;；\\s]+ 拆分去重，逐值 hit_dimensions LIKE '%值%' OR 连接；字典 SW_DIFF_DIMENSION=LABOR/MATERIAL/MACHINE/TOTAL",
+     "source": "MultiValueTextDeserializer.java:44-69；ExportFilters.java:93-106；SwResult_SqlMap.xml:98-104",
+     "desc": "命中维度多选筛选",
+     "req": "否",
+     "domain": "SW_DIFF_DIMENSION",
+     "example": "[\"LABOR\",\"TOTAL\"]",
+     "err": "表外值→该行不命中",
+     "effect": "结果集"
+    },
+    {
+     "field": "costFileType",
+     "type": "String",
+     "rule": "空白不限制；非空以 exists 子查询按工程维度过滤 t_sw_project.cost_file_type；字典 SW_COST_FILE_TYPE=BUDGET/SETTLEMENT/ESTIMATE",
+     "source": "SwResultAppService.java:234；SwResult_SqlMap.xml:94-97；docs/sql/02-dict.sql:43-45",
+     "desc": "造价文件类型筛选",
+     "req": "否",
+     "domain": "SW_COST_FILE_TYPE",
+     "example": "BUDGET",
+     "err": "表外值→count=0",
+     "effect": "结果集"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-02",
+   "name": "分页查询装置性材料明细",
+   "method": "POST",
+   "path": "/result/material/load.do",
+   "envelope": "BwResult<PageResp<ResultMaterialVO>>：{code,msg,data{items,count}}，code \"0\"/\"1\"；data.count=0 时 items=null（SwResultAppService.java:270-271/:755）",
+   "auth": "仅登录态 bwTicket；无接口级权限注解（同 API-m06-01 正证）",
+   "caller": "前端 web/src/api/result.js:48-52（页面 web/src/views/result/view/index.vue:43）",
+   "evidence": "SwResultController#loadMaterial（SwResultController.java:133-143）@基线 5e0fb57",
+   "desc": "按工程分页查询装置性材料明细；无排序入参，服务端固定 ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC（SwResult_SqlMap.xml:217）",
+   "resp_fields": "data.items[] 10 字段（ResultMaterialVO.java:29-56）：materialName/matchedName/unit/quantity/unitPrice/totalPrice/stdPrice/stdTotalPrice/priceDiff/matchStatus；未匹配行 matchedName/stdPrice/stdTotalPrice/priceDiff=null 后端不填占位（SwResultController.java:126-128）",
+   "err_impl": "工程ID不能为空（SwResultAppService.java:800-801；请求体 null 同口径 :394-410 单测锁死）；HTTP 401（未登录）",
+   "code_note": "只吞 IllegalArgumentException；count=0 时不执行列表查询（:270-271）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填；null/trim 后空白→工程ID不能为空（本册未登记整缺请求体的 required=false 豁免，用例只断空白串形，不发裸空体探针）",
+     "source": "SwResultAppService.java:259/:799-804；ResultMaterialQuery.java:32",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "m06test-P-A",
+     "err": "空白→code=\"1\" msg=工程ID不能为空",
+     "effect": "无"
+    },
+    {
+     "field": "matchStatus",
+     "type": "String",
+     "rule": "空白不限制；非空 t.match_status 等值，无枚举白名单；字典 SW_MATERIAL_MATCH_STATUS=MATCHED/UNMATCHED",
+     "source": "SwResultAppService.java:265；SwResult_SqlMap.xml:136-138；docs/sql/02-dict.sql:129-130",
+     "desc": "匹配状态筛选",
+     "req": "否",
+     "domain": "SW_MATERIAL_MATCH_STATUS",
+     "example": "UNMATCHED",
+     "err": "表外值→count=0 不报错",
+     "effect": "结果集"
+    },
+    {
+     "field": "materialName",
+     "type": "String",
+     "rule": "空白不限制；非空前后模糊 LIKE concat('%',#{materialName},'%')，#{} 预编译无注入面，无长度限制",
+     "source": "SwResultAppService.java:266；SwResult_SqlMap.xml:139-141；ResultMaterialQuery.java:38",
+     "desc": "材料名称模糊词",
+     "req": "否",
+     "domain": "任意串",
+     "example": "电缆",
+     "err": "无命中→count=0",
+     "effect": "结果集"
+    },
+    {
+     "field": "pageNo",
+     "type": "Integer",
+     "rule": "仅 pageOffset 停在第 1 页且 pageNo>1 时生效（同 §〇 m06 双键口径）",
+     "source": "SwResultAppService.java:261/:854-862；ResultMaterialQuery.java:44",
+     "desc": "备用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "2",
+     "err": "非正数等价第 1 页",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "1-based 页码，继承 BaseModel，优先于 pageNo，永不为 null",
+     "source": "ResultMaterialQuery.java:3/:13；web/src/api/result.js:44-46",
+     "desc": "主用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "2",
+     "err": "<1 归一 1",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "null/≤0→20；>100→100",
+     "source": "SwResultAppService.java:260/:812-817",
+     "desc": "页大小",
+     "req": "否",
+     "domain": "整数",
+     "example": "20",
+     "err": "非法值静默归一",
+     "effect": "每页行数"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-03",
+   "name": "批量导出对比成果表",
+   "method": "POST",
+   "path": "/result/exportBatch.do",
+   "envelope": "三态响应（return void，SwResultController.java:168-191）：①门禁失败→HTTP 200+JSON {code:\"1\",msg}（:174-177/:354-356）；②入选工程数≤async-threshold（缺省 50，SwResultAppService.java:190-191/:377-383，application.yml 未声明该键）→文件流 Content-Type: application/octet-stream＋Content-Disposition attachment 文件名 评审差异分析表_yyyyMMddHHmmss.xlsx（ExportFileStore.java:45/:54/:60/:107-109）；③超阈值→HTTP 200+JSON BwResult.success(ExportProgressVO)（:178-181）",
+   "auth": "仅登录态 bwTicket；导出可用性是业务门禁 canExport 非权限串（SwResultController.java:165-167）",
+   "caller": "前端 web/src/api/result.js:79-84（页面按钮「批量导出」web/src/views/result/view/index.vue:8）",
+   "evidence": "SwResultController#exportBatch（SwResultController.java:164-192）@基线 5e0fb57",
+   "desc": "按范围（ALL/FILTERED/MANUAL）批量导出对比成果，一个文件按工程分节（BR-004/BR-005）",
+   "resp_fields": "异步分支 data=ExportProgressVO：taskId/status(RUNNING|DONE|FAILED)/total/done/percent/fileName/downloadUrl(仅 attId 非空=/sys/att/download.do)/attId/message（ExportProgressVO.java:27-63；SwResultAppService.java:683-697）",
+   "err_impl": "请选择导出范围（ExportGateChecker.java:53/:91-94）／请至少选择一个工程（:50/:95-100）／暂无可导出的已完成工程，请先完成处理（:44/:110-113/:139-141）／所选工程无对比结果可导出（:47/:128-132，BR-003）／导出任务较多，请稍后重试（SwResultAppService.java:119/:547-551）——均 HTTP 200+code=\"1\"；写文件异常→HTTP 500+{code:\"EXPORT_ERROR\",msg,message:导出失败，请稍后重试}（SwResultController.java:388-402，EXPORT_ERROR 只是手写 map 键非 BwResult.code）",
+   "code_note": "m06 七接口 code 只有 \"0\"/\"1\"（契约 §m06-03 code 口径行）；HTTP 500 分支前端文案不可见，只断状态码与响应体（request.js:141-143）",
+   "rows": [
+    {
+     "field": "exportScope",
+     "type": "String",
+     "rule": "必填（DTO 不校验、门禁收口）：trim+大写后判空→请选择导出范围；枚举 ALL/FILTERED/MANUAL；未知范围按「无可导出工程」拒绝；请求体 null 等价未选范围",
+     "source": "ExportGateChecker.java:91-94/:186-187；ExportBatchRequest.java:22-24",
+     "desc": "导出范围",
+     "req": "是",
+     "domain": "ALL/FILTERED/MANUAL",
+     "example": "ALL",
+     "err": "空白→msg=请选择导出范围",
+     "effect": "无"
+    },
+    {
+     "field": "projectIds",
+     "type": "String[]",
+     "rule": "仅 MANUAL 必填：空→立即拒绝「请至少选择一个工程」（前置到取数前）；null 视作空集合；ALL/FILTERED 忽略该字段",
+     "source": "ExportGateChecker.java:95-100/:172-184；ExportBatchRequest.java:43",
+     "desc": "手工勾选工程",
+     "req": "否",
+     "domain": "工程 id 数组",
+     "example": "[\"m06test-P-A\"]",
+     "err": "MANUAL 空→msg=请至少选择一个工程",
+     "effect": "无"
+    },
+    {
+     "field": "filterThresholdFlag",
+     "type": "String",
+     "rule": "空白不筛选（trimToNull）；参与汇总行筛选并写入 Sheet 第 2 行筛选说明（BR-009）；字典 SW_DIFF_FLAG",
+     "source": "ExportFilters.java:55/:212-218/:68-71；ExportBatchRequest.java:46",
+     "desc": "差异标记筛选",
+     "req": "否",
+     "domain": "SW_DIFF_FLAG",
+     "example": "OVER_THRESHOLD",
+     "err": "表外值→行集为空",
+     "effect": "文件内容"
+    },
+    {
+     "field": "filterHitDimension",
+     "type": "String|String[]",
+     "rule": "同 hitDimension 反序列化器（数组→顿号、对象→null、空白→null），[、,，;；\\s]+ 拆分去重后 OR LIKE；字典 SW_DIFF_DIMENSION",
+     "source": "ExportBatchRequest.java:54-55；MultiValueTextDeserializer.java:44-69；ExportFilters.java:93-106",
+     "desc": "命中维度筛选",
+     "req": "否",
+     "domain": "SW_DIFF_DIMENSION",
+     "example": "TOTAL",
+     "err": "表外值→行集为空",
+     "effect": "文件内容"
+    },
+    {
+     "field": "filterCostFileType",
+     "type": "String",
+     "rule": "仅 exportScope=FILTERED 生效：空白→不按类型过滤（等价全部工程）；非空 Java 层与 row.costFileType 精确比对；字典 SW_COST_FILE_TYPE",
+     "source": "ExportGateChecker.java:103/:163-171；ExportBatchRequest.java:58",
+     "desc": "造价文件类型筛选",
+     "req": "否",
+     "domain": "SW_COST_FILE_TYPE",
+     "example": "SETTLEMENT",
+     "err": "表外值→无可导出工程",
+     "effect": "入选工程集"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-04",
+   "name": "查询导出任务进度",
+   "method": "POST",
+   "path": "/result/exportProgress.do",
+   "envelope": "BwResult<ExportProgressVO>（HTTP 200，JSON；code \"0\"/\"1\"、msg、data）",
+   "auth": "仅登录态 bwTicket；后续取文件走框架 /sys/att/download.do（authConfig.xml:31 登录默认可访问）",
+   "caller": "前端 web/src/api/result.js:108-112（DONE 后凭 data.attId 下载 web/src/api/result.js:123-128）",
+   "evidence": "SwResultController#exportProgress（SwResultController.java:208-218）@基线 5e0fb57",
+   "desc": "轮询异步导出任务进度；进度只存进程内存不落库（SwResultAppService.java:427-428），未知/重启后 taskId 返回成功包装内 FAILED 业务态避免前端无限轮询",
+   "resp_fields": "data=ExportProgressVO：taskId/status(RUNNING/DONE/FAILED，状态机 RUNNING→DONE|FAILED)/total/done/percent(0~100，DONE 恒 100，分母 0 时 done>0→100 否则 0)/fileName/downloadUrl(仅 attId 非空)/attId/message（ExportProgressVO.java:27-63；ExportProgressHolder.java:150-159）",
+   "err_impl": "任务标识不能为空（SwResultAppService.java:436-438，taskId 空白或请求体 null→code=\"1\"）；code=\"0\"+data.status=\"FAILED\"+message=导出任务已失效，请重新导出（:439-443/:705-711）；message=导出失败，请稍后重试（:587-591）；HTTP 401",
+   "code_note": "只读内存快照，重放不改变服务端状态",
+   "rows": [
+    {
+     "field": "taskId",
+     "type": "String",
+     "rule": "必填：空白或显式 null→任务标识不能为空（空串与 null 两形分两行探）；未知 taskId 不报错返回 code=\"0\"+FAILED 业务态；无长度格式校验；整缺请求体本册未登记，不发探针",
+     "source": "SwResultAppService.java:435-443/:705-711；SwResultController.java:214；ExportProgressQuery.java:23",
+     "desc": "导出任务号（UUID 去横线 32 位）",
+     "req": "是",
+     "domain": "任意串",
+     "example": "32位hex",
+     "err": "空白→code=\"1\" msg=任务标识不能为空",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-05",
+   "name": "单工程导出对比成果表",
+   "method": "POST",
+   "path": "/result/exportOne.do",
+   "envelope": "两态文件流接口（return void，无异步分支，SwResultController.java:227-230）：①校验/门禁失败→HTTP 200+JSON {code:\"1\",msg}；②成功→文件流 octet-stream＋Content-Disposition，文件名 <工程名>_对比成果表_yyyyMMddHHmmss.xlsx，两表全空追加 _无对比数据，工程名为空取「未命名工程」，非法字符(\\/:*?\"<>| 与控制字符)→_、限长 60（ExportFileStore.java:123-129/:48/:51/:54/:148-154）",
+   "auth": "仅登录态 bwTicket；canExport＝工程状态 DONE 业务门禁（SwResultAppService.java:302-308）",
+   "caller": "前端 web/src/api/result.js:93-98（页面按钮「导出本工程」web/src/views/result/view/index.vue:9）",
+   "evidence": "SwResultController#exportOne（SwResultController.java:236-259）@基线 5e0fb57",
+   "desc": "单工程恒同步导出；exportContents 勾选决定 Sheet（未勾选不生成，BR-006）；两表全空不拒绝仍出仅表头文件（AC-23）",
+   "resp_fields": "xlsx：工作表名固定「作业对比汇总表」「装置性材料明细」（BR-007，ExportOneRequest.java:28/:31＋需求 06-对比成果输出.md:241-242）；筛选条件写入表头说明行（BR-009，ExportFilters.java:55/:79-82）",
+   "err_impl": "工程ID不能为空（SwResultAppService.java:800-801）／请至少选择一项导出内容（:404-406）／工程不存在：<projectId>（:407-410）／工程尚未处理完成，暂不可导出（:411-413，BR-004，判据 :887-889/:92）——均 HTTP 200+code=\"1\"；写文件异常→HTTP 500+EXPORT_ERROR map（同 API-m06-03 口径）；HTTP 401",
+   "code_note": "空表提示只体现在文件名标记，响应体不回传 message（SwResultAppService.java:421 vs SwResultController.java:250-251）",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填；空白→工程ID不能为空；trim 后按主键 p.id 取工程，查不到→工程不存在：<projectId>",
+     "source": "SwResultAppService.java:403/:407-410/:799-804；ExportOneRequest.java:34",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "m06test-P-A",
+     "err": "查无→code=\"1\" msg=工程不存在：<x>",
+     "effect": "无"
+    },
+    {
+     "field": "exportContents",
+     "type": "String[]",
+     "rule": "必填至少一项；null/空集合→请至少选择一项导出内容；元素枚举 COMPARE/MATERIAL（未勾选的表不生成 Sheet）",
+     "source": "SwResultAppService.java:404-406（文案 :134）；ExportOneRequest.java:28/:31/:37",
+     "desc": "导出内容勾选",
+     "req": "是",
+     "domain": "COMPARE/MATERIAL",
+     "example": "[\"COMPARE\",\"MATERIAL\"]",
+     "err": "空→msg=请至少选择一项导出内容",
+     "effect": "Sheet 组成"
+    },
+    {
+     "field": "exportContents[]",
+     "type": "String",
+     "rule": "枚举 COMPARE（作业对比汇总表）/MATERIAL（装置性材料明细）；工作表名称固定（BR-007）",
+     "source": "ExportOneRequest.java:28/:31；docs/requirements/LARI-5/06-对比成果输出.md:241-242",
+     "desc": "勾选项元素",
+     "req": "是",
+     "domain": "COMPARE/MATERIAL",
+     "example": "COMPARE",
+     "err": "枚举外值行为契约未登记（禁猜，不设计断言）",
+     "effect": "Sheet 组成"
+    },
+    {
+     "field": "filterThresholdFlag",
+     "type": "String",
+     "rule": "空白不筛选（trimToNull）；筛选条件写入 Sheet 第 2 行说明以复现（BR-009）；字典 SW_DIFF_FLAG",
+     "source": "ExportFilters.java:55/:79-82；ExportOneRequest.java:40；docs/sql/02-dict.sql:167-169",
+     "desc": "差异标记筛选",
+     "req": "否",
+     "domain": "SW_DIFF_FLAG",
+     "example": "OVER_THRESHOLD",
+     "err": "表外值→行集空",
+     "effect": "文件内容"
+    },
+    {
+     "field": "filterHitDimension",
+     "type": "String|String[]",
+     "rule": "同 01 册反序列化口径（数组→顿号、对象→null），拆分去重后 OR LIKE；字典 SW_DIFF_DIMENSION",
+     "source": "ExportOneRequest.java:48-49；MultiValueTextDeserializer.java:44-69；ExportFilters.java:93-106",
+     "desc": "命中维度筛选",
+     "req": "否",
+     "domain": "SW_DIFF_DIMENSION",
+     "example": "TOTAL",
+     "err": "表外值→行集空",
+     "effect": "文件内容"
+    },
+    {
+     "field": "filterMatchStatus",
+     "type": "String",
+     "rule": "空白不筛选；作用于材料明细表；本接口不接受 costFileType（与批量导出字段名不同，ExportFilters.java:18-22 两类 DTO 字段名差异）；字典 SW_MATERIAL_MATCH_STATUS",
+     "source": "ExportFilters.java:79-82；ExportOneRequest.java:52；docs/sql/02-dict.sql:129-130",
+     "desc": "材料匹配状态筛选",
+     "req": "否",
+     "domain": "SW_MATERIAL_MATCH_STATUS",
+     "example": "UNMATCHED",
+     "err": "表外值→材料行集空",
+     "effect": "文件内容"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-06",
+   "name": "成果页初始化",
+   "method": "POST",
+   "path": "/result/index.do",
+   "envelope": "BwResult<ResultIndexVO>（HTTP 200，JSON；code \"0\"/\"1\"、msg、data）",
+   "auth": "仅登录态 bwTicket（SwResultController.java:74 正证）",
+   "caller": "前端 web/src/api/result.js:24-28（下拉数据源 custom.js:4）；同时为 UC-002/003 提供 canViewReport/canExport 门禁（SwResultController.java:262-266）",
+   "evidence": "SwResultController#index（SwResultController.java:274-285）@基线 5e0fb57",
+   "desc": "成果页初始化：字典 5 组下拉＋工程状态＋导出门禁；@RequestBody(required=false) 空体不 400、走业务失败态",
+   "resp_fields": "data.dicItems（5 组，name 固定 thresholdFlag/hitDimension/costFileType/matchStatus/processStatus，取数异常降级空集合不阻断，ResultIndexVO.java:38；SwResultAppService.java:276-287/:623）；data.projectStatus（SW_PROJECT_STATUS=PENDING/RUNNING/DONE/FAILED）；data.projectStatusName；data.failReason；data.progress（null 取 0）；data.canViewReport/canExport（=processStatus==DONE，SwResultAppService.java:302-309）",
+   "err_impl": "工程ID不能为空（含请求体 null，SwResultController.java:268-269/:280；SwResultControllerTest.java:417-431）／工程不存在：<projectId>（SwResultAppService.java:296-298）——HTTP 200+code=\"1\"；HTTP 401",
+   "code_note": "只读（工程表＋字典），重放幂等不落库",
+   "rows": [
+    {
+     "field": "projectId",
+     "type": "String",
+     "rule": "必填；空白（含请求体 null）→工程ID不能为空；非空 trim 后 findById，取不到→工程不存在：<id>；required=false 有意设计避免绑定期 400",
+     "source": "SwResultController.java:268-269/:280；SwResultAppService.java:293-298/:799-804；ResultIndexQuery.java:26",
+     "desc": "工程ID",
+     "req": "是",
+     "domain": "任意非空串",
+     "example": "m06test-P-A",
+     "err": "查无→code=\"1\" msg=工程不存在：<x>",
+     "effect": "无"
+    }
+   ]
+  },
+  {
+   "api_id": "API-m06-07",
+   "name": "分页查询可导出工程清单",
+   "method": "POST",
+   "path": "/result/exportableProjects.do",
+   "envelope": "BwResult<PageResp<ExportableProjectVO>>（HTTP 200，JSON）；请求体 null 也返回成功（无条件分页，SwResultControllerTest.java:394-410；SwResultAppService.java:323）",
+   "auth": "仅登录态 bwTicket（SwResultController.java:74 正证）",
+   "caller": "前端 web/src/api/result.js:61-65（批量导出弹窗 bw-table web/src/views/result/view/index.vue:67）",
+   "evidence": "SwResultController#exportableProjects（SwResultController.java:299-310）@基线 5e0fb57",
+   "desc": "分页查询可导出工程：仅 process_status=DONE 且存在对比明细（BR-003），排序固定 p.create_time DESC, p.id ASC 不接受排序入参；无必填校验、无 IllegalArgumentException 抛出路径（SwResultController.java:307-309 catch 为防御性）",
+   "resp_fields": "data.items[] 5 字段：projectId/projectName/processStatus（本接口恒 DONE，SwResult_SqlMap.xml:167）/matchedJobCount（该工程 t_sw_compare_detail 行数，SwResult_SqlMap.xml:158）/selectable（后端算 DONE&&matchedJobCount>0，SwResultAppService.java:341/:315-317）",
+   "err_impl": "无必填/校验失败文案路径；HTTP 401（未登录）；count=0 时不查列表（SwResultAppService.java:332-334）",
+   "code_note": "只读 <select>，重放幂等不落库",
+   "rows": [
+    {
+     "field": "projectName",
+     "type": "String",
+     "rule": "空白不限制（trimToNull）；非空前后模糊 LIKE concat('%',#{projectName},'%')；不接受工程状态入参（状态条件写死 SQL）",
+     "source": "SwResultAppService.java:328/:907-909；SwResult_SqlMap.xml:169-171；ExportableProjectQuery.java:9-10/:28",
+     "desc": "工程名模糊词",
+     "req": "否",
+     "domain": "任意串",
+     "example": "m06test",
+     "err": "无命中→count=0",
+     "effect": "结果集"
+    },
+    {
+     "field": "pageNo",
+     "type": "Integer",
+     "rule": "仅 pageOffset 停在第 1 页且 pageNo>1 时生效",
+     "source": "SwResultAppService.java:325/:854-862；ExportableProjectQuery.java:31",
+     "desc": "备用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "2",
+     "err": "非正数等价第 1 页",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageOffset",
+     "type": "Integer",
+     "rule": "1-based 页码，继承 BaseModel，优先于 pageNo",
+     "source": "ExportableProjectQuery.java:3；web/src/views/result/view/index.vue:67",
+     "desc": "主用页码键",
+     "req": "否",
+     "domain": "整数",
+     "example": "1",
+     "err": "<1 归一 1",
+     "effect": "生效页码"
+    },
+    {
+     "field": "pageSize",
+     "type": "Integer",
+     "rule": "null/≤0→20；>100→100",
+     "source": "SwResultAppService.java:324/:812-817",
+     "desc": "页大小",
+     "req": "否",
+     "domain": "整数",
+     "example": "20",
+     "err": "非法值静默归一",
+     "effect": "每页行数"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "api": [
+   {
+    "api_id": "API-m06-01",
+    "name": "分页查询作业对比汇总表",
+    "sids": [
+     "m06-s01",
+     "m06-s02",
+     "m06-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "name": "分页查询装置性材料明细",
+    "sids": [
+     "m06-s03",
+     "m06-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "name": "批量导出对比成果表",
+    "sids": [
+     "m06-s06",
+     "m06-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-04",
+    "name": "查询导出任务进度",
+    "sids": [
+     "m06-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "name": "单工程导出对比成果表",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-06",
+    "name": "成果页初始化",
+    "sids": [
+     "m06-s04",
+     "m06-s09"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-07",
+    "name": "分页查询可导出工程清单",
+    "sids": [
+     "m06-s05",
+     "m06-s09"
+    ],
+    "reason": ""
+   }
+  ],
+  "param": [
+   {
+    "api_id": "API-m06-01",
+    "field": "projectId",
+    "rule": "必填非空",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "pageNo",
+    "rule": "双键收敛兜底",
+    "sids": [
+     "m06-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "pageOffset",
+    "rule": "页码优先",
+    "sids": [
+     "m06-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "pageSize",
+    "rule": "缺省 20/上限 100",
+    "sids": [
+     "m06-s02"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "sortName",
+    "rule": "白名单",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "sortOrder",
+    "rule": "asc/desc",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "thresholdFlag",
+    "rule": "等值筛选",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "hitDimension",
+    "rule": "多值 OR LIKE",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-01",
+    "field": "costFileType",
+    "rule": "exists 子查询过滤",
+    "sids": [
+     "m06-s01"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "projectId",
+    "rule": "必填非空（null 体同口径）",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "matchStatus",
+    "rule": "等值筛选",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "materialName",
+    "rule": "前后模糊",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "pageNo",
+    "rule": "双键收敛兜底",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "pageOffset",
+    "rule": "页码优先",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-02",
+    "field": "pageSize",
+    "rule": "缺省 20/上限 100",
+    "sids": [
+     "m06-s03"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "field": "exportScope",
+    "rule": "ALL/FILTERED/MANUAL，空白拒绝",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "field": "projectIds",
+    "rule": "MANUAL 必填",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "field": "filterThresholdFlag",
+    "rule": "汇总行筛选＋说明行",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "field": "filterHitDimension",
+    "rule": "多值 OR LIKE",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-03",
+    "field": "filterCostFileType",
+    "rule": "仅 FILTERED 生效",
+    "sids": [
+     "m06-s06"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-04",
+    "field": "taskId",
+    "rule": "必填；未知→FAILED 业务态",
+    "sids": [
+     "m06-s07"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "projectId",
+    "rule": "必填；查无拒绝；状态≠DONE 拒绝",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "exportContents",
+    "rule": "至少一项",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "exportContents[]",
+    "rule": "COMPARE/MATERIAL→Sheet 组成",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "filterThresholdFlag",
+    "rule": "筛选＋说明行",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "filterHitDimension",
+    "rule": "多值 OR LIKE",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-05",
+    "field": "filterMatchStatus",
+    "rule": "材料表筛选",
+    "sids": [
+     "m06-s08"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-06",
+    "field": "projectId",
+    "rule": "必填；null 体→失败态",
+    "sids": [
+     "m06-s04"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-07",
+    "field": "projectName",
+    "rule": "前后模糊",
+    "sids": [
+     "m06-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-07",
+    "field": "pageNo",
+    "rule": "双键收敛兜底",
+    "sids": [
+     "m06-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-07",
+    "field": "pageOffset",
+    "rule": "页码优先",
+    "sids": [
+     "m06-s05"
+    ],
+    "reason": ""
+   },
+   {
+    "api_id": "API-m06-07",
+    "field": "pageSize",
+    "rule": "缺省 20/上限 100",
+    "sids": [
+     "m06-s05"
+    ],
+    "reason": ""
+   }
+  ],
+  "strategy": []
+ },
+ "db": {
+  "ddl": "docs/itest/上游材料/表结构.md §m06（开发提供，基线 5e0fb57）：本模块无自有业务表，读侧聚合＋导出——读 t_sw_compare_summary/t_sw_compare_detail（列结构 §m05）、t_sw_material_item（§m04）、t_sw_project（§m01）；导出产物经框架附件体系落 bw_attr_file（框架 jar，本仓无 DDL＝落库列名不可断言，缺口声明见 §m06）",
+  "tables": [],
+  "codes": [
+   {
+    "code": "SW_DIFF_FLAG",
+    "src": "docs/sql/02-dict.sql:167-169",
+    "use": "thresholdFlag/filterThresholdFlag 入参枚举与回显（NORMAL/OVER_THRESHOLD/INSUFFICIENT）"
+   },
+   {
+    "code": "SW_DIFF_DIMENSION",
+    "src": "docs/sql/02-dict.sql:175-178",
+    "use": "hitDimension/filterHitDimension 多选枚举（LABOR/MATERIAL/MACHINE/TOTAL）"
+   },
+   {
+    "code": "SW_MATERIAL_MATCH_STATUS",
+    "src": "docs/sql/02-dict.sql:129-130",
+    "use": "matchStatus/filterMatchStatus 枚举（MATCHED/UNMATCHED）"
+   },
+   {
+    "code": "SW_COST_FILE_TYPE",
+    "src": "docs/sql/02-dict.sql:43-45",
+    "use": "costFileType/filterCostFileType 枚举（BUDGET/SETTLEMENT/ESTIMATE）"
+   },
+   {
+    "code": "SW_PROJECT_STATUS",
+    "src": "docs/sql/02-dict.sql:51-54",
+    "use": "projectStatus 回显与 canViewReport/canExport 门禁判据（PENDING/RUNNING/DONE/FAILED）"
+   }
+  ],
+  "data": [
+   {
+    "face": "种子数据（无在盘测试数据包）",
+    "path": "docs/itest/上游材料/表结构.md 附「接口测试造数约束汇总」＋§m06 造数前置链：本轮以 SQL 直插最小种子集（前缀 m06test-），脚本 fixture 建、teardown 清；不撞 4 张唯一键表，无唯一键表按 project_id 先删后插"
+   }
+  ]
+ },
+ "scenes": [
+  {
+   "sid": "m06-s01",
+   "name": "作业对比汇总表查询：默认口径、三类筛选、排序与失败文案",
+   "api_id": "API-m06-01",
+   "uc": "m06-UC-001",
+   "dims": [
+    "projectId",
+    "pageNo",
+    "pageOffset",
+    "pageSize",
+    "sortName",
+    "sortOrder",
+    "thresholdFlag",
+    "hitDimension",
+    "costFileType"
+   ],
+   "data": "SQL 直插种子：t_sw_project m06test-P-A（工程名 m06test-配电站A，process_status=DONE，cost_file_type=BUDGET）＋ t_sw_compare_detail 25 行：thresholdFlag 分布 NORMAL 15／OVER_THRESHOLD 7／INSUFFICIENT 3；hit_dimensions 含 LABOR 4 行（其中 LABOR+TOTAL 双命中 1 行）、仅含 TOTAL 另 2 行，且全部含 TOTAL 的 3 行均为 OVER_THRESHOLD；diff_total 取值互异非零供排序断言。teardown 按 project_id 先删后插（表结构.md 附造数约束）。",
+   "expect_note": "总口径：读侧 HTTP 200＋BwResult 全量包络，code 为字符串 \"0\"/\"1\"（SwResultControllerTest.java:111）；失败文案只从 msg 取（SwResultController.java:116）；空结果集 data.items=null（SwResultAppService.java:240-241）。BR-002：结果＝m05 落库直读，断言值全部来自种子，不做重算假设。",
+   "cover": "单接口｜compare/load 默认分页口径、三类筛选、白名单排序与缺必填、注入探针、未知工程失败文案",
+   "precondition": "种子工程 m06test-P-A（DONE／BUDGET，25 行对比明细：NORMAL 15、OVER_THRESHOLD 7、INSUFFICIENT 3，含 LABOR 维度 4 行、含 TOTAL 维度 3 行）入库完成，登录态 bwTicket 有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/compare/load.do，体 {\"projectId\":\"m06test-P-A\"}（其余参数缺省）",
+     "expect": "HTTP 200，code=\"0\"，data.count=25，data.items 20 行（pageSize 缺省 20，SwResultAppService.java:812-817）"
+    },
+    {
+     "no": 2,
+     "action": "逐用例行发筛选/排序/违例探针（thresholdFlag、hitDimension、costFileType、sortName/sortOrder、空白与注入串、未知工程ID）",
+     "expect": "筛选与等价类断言逐行落点；违例行均 HTTP 200＋code=\"1\"＋契约 msg 逐字（SwResultAppService.java:800-801；SortParamSanitizer.java:101-104）"
+    },
+    {
+     "no": 3,
+     "action": "本模块场景组（s01~s09）全部执行完后统一 teardown：按 project_id 删除 m06test- 前缀种子行",
+     "expect": "t_sw_compare_detail 与 t_sw_project 中 m06test- 前缀行数归零，不触其他表（本模块库内无写接口、导出外不落库，表结构.md:656 缺口声明同源）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s01-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A"
+     },
+     "expect": "code=\"0\"，data.count=25，data.items 长度 20（默认 pageSize=20，SwResultAppService.java:812-817），行序符合默认排序 t.threshold_flag ASC, t.diff_total DESC, t.id ASC（SwResult_SqlMap.xml:35-44）"
+    },
+    {
+     "no": "m06-s01-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "thresholdFlag": "OVER_THRESHOLD"
+     },
+     "expect": "code=\"0\"，data.count=7，items 每行 thresholdFlag=OVER_THRESHOLD（trimToNull 后等值筛选，SwResultAppService.java:907-909，种子 OVER_THRESHOLD 共 7 行）"
+    },
+    {
+     "no": "m06-s01-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "hitDimension": [
+       "LABOR",
+       "TOTAL"
+      ]
+     },
+     "expect": "code=\"0\"，data.count=6（含 LABOR 4 行∪含 TOTAL 3 行，双命中 1 行去重共 6，逐值 LIKE OR 连接，SwResult_SqlMap.xml:98-104），items 每行 hitDimensions 含 LABOR 或 TOTAL"
+    },
+    {
+     "no": "m06-s01-c4",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "costFileType": "SETTLEMENT"
+     },
+     "expect": "code=\"0\"，data.count=0 且 data.items=null（工程 A 为 BUDGET，exists 子查询按工程类型过滤致整工程为空，SwResult_SqlMap.xml:94-97；空集 items=null 口径 SwResultAppService.java:240-241）"
+    },
+    {
+     "no": "m06-s01-c5",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "sortName": "diffTotal",
+      "sortOrder": "asc"
+     },
+     "expect": "code=\"0\"，返回的 20 行 diffTotal 非降序（白名单命中改写 t.diff_total 拼 ORDER BY，SortParamSanitizer.java:96-106；页大小缺省 20 小于 25 行全量）"
+    },
+    {
+     "no": "m06-s01-c6",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": "  "
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=工程ID不能为空（trim 后空白判空，SwResultAppService.java:800-801）"
+    },
+    {
+     "no": "m06-s01-c7",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "m06test-P-A",
+      "sortName": "1;DROP TABLE t_sw_compare_detail"
+     },
+     "expect": "code=\"1\"，msg=不支持的排序字段: 1;DROP TABLE t_sw_compare_detail（白名单拦截于拼 SQL 前，注入串不进 Mapper，SortParamSanitizer.java:101-104；种子表数据行数不变）"
+    },
+    {
+     "no": "m06-s01-c8",
+     "kind": "异常",
+     "violate": "格式",
+     "params": {
+      "projectId": "m06test-P-A",
+      "sortOrder": "ascending"
+     },
+     "expect": "code=\"1\"，msg=排序方向仅支持 asc / desc: ascending（仅 asc/desc 大小写不敏感放行，SortParamSanitizer.java:88-94）"
+    },
+    {
+     "no": "m06-s01-c9",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "m06test-NOT-EXIST"
+     },
+     "expect": "code=\"0\"，data.count=0，data.items=null（无工程存在性校验，未知 ID 按空列表收敛而非报错，SwResultAppService.java:224 调用点无 findById）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s02",
+   "name": "作业对比汇总表查询：页码双键收敛与 pageSize 归一",
+   "api_id": "API-m06-01",
+   "uc": "m06-UC-001",
+   "dims": [
+    "pageNo",
+    "pageOffset",
+    "pageSize"
+   ],
+   "data": "复用 s01 种子 m06test-P-A（25 行明细，默认分页可见性：pageSize=10 时第 1/2 页各 10 行、第 3 页 5 行）。",
+   "expect_note": "m06 专属双键收敛（契约 §〇 m06 分页口径）：pageOffset>1 → 用 pageOffset；否则 pageNo>1 → 用 pageNo；否则第 1 页。pageOffset 继承 BaseModel，框架 setter 归一后运行期拿不到 null（SwResultAppService.java:837-843），禁按「pageOffset==null」分支设计断言。",
+   "cover": "单接口｜compare/load 页码双键收敛、pageOffset 优先与 pageSize 缺省上限归一",
+   "precondition": "同库 m06test-P-A 25 行明细可做分页边界取位（pageSize=10 时第 3 页余 5 行），登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "分别发 pageNo 单键、pageOffset+pageNo 双键冲突、pageSize 非法值三组请求",
+     "expect": "三组均 code=\"0\"，页码/页大小按收敛口径生效，无一组报参数错误（SwResultAppService.java:854-862/:812-817）"
+    },
+    {
+     "no": 2,
+     "action": "以缺省参数请求第 1 页作基准快照，逐组比对生效页内容",
+     "expect": "pageOffset 胜出行与 pageNo 缺省同页响应逐行一致（SwResultAppServiceQueryTest.java:158-181 锁死的收敛行为）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s02-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageNo": 3,
+      "pageSize": 10
+     },
+     "expect": "code=\"0\"，data.count=25，items 5 行（pageOffset 缺省停第 1 页时 pageNo=3 生效，beginNum=(3-1)×10=20，SwResultAppService.java:854-862/:832-834），首行＝默认排序第 21 行明细"
+    },
+    {
+     "no": "m06-s02-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageOffset": 2,
+      "pageNo": 5,
+      "pageSize": 10
+     },
+     "expect": "code=\"0\"，items 10 行与只传 pageNo=2 的第 2 页响应逐行一致（双键同时 >1 时 pageOffset 胜出，SwResultAppService.java:855-857；行为正证 SwResultAppServiceQueryTest.java:158-181）"
+    },
+    {
+     "no": "m06-s02-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageSize": 0
+     },
+     "expect": "code=\"0\" 不报错，items 20 行（pageSize≤0 静默归一缺省 20，SwResultAppService.java:812-817）"
+    },
+    {
+     "no": "m06-s02-c4",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageSize": 500
+     },
+     "expect": "code=\"0\" 不报错，items 25 行＝count 全量（pageSize>100 服务端夹紧 100 不拒绝，SwResultAppService.java:812-817，种子仅 25 行故全量返回）"
+    },
+    {
+     "no": "m06-s02-c5",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageNo": -1
+     },
+     "expect": "code=\"0\"，items 为默认排序前 20 行，与不传 pageNo 的第 1 页响应一致（非正数不满足 pageNo>1 收敛条件回落第 1 页，SwResultAppService.java:854-862）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s03",
+   "name": "装置性材料明细查询：未匹配空值口径、筛选、固定排序与缺必填",
+   "api_id": "API-m06-02",
+   "uc": "m06-UC-001",
+   "dims": [
+    "projectId",
+    "matchStatus",
+    "materialName",
+    "pageNo",
+    "pageOffset",
+    "pageSize"
+   ],
+   "data": "种子 m06test-P-A 的 t_sw_material_item 5 行：MATCHED 3 行（matchedName/stdPrice/stdTotalPrice/priceDiff 均有值）、UNMATCHED 2 行（上述四列库内为空）；其中 2 行 material_name 含「电缆」；source_table/source_row_no 取值互异供固定排序取位。",
+   "expect_note": "本接口无排序入参，服务端固定 ORDER BY t.source_table ASC, t.source_row_no ASC, t.id ASC（SwResult_SqlMap.xml:217）；UNMATCHED 行四字段后端不填占位值（SwResultController.java:126-128）；count=0 时不查列表 items=null（SwResultAppService.java:270-271）。",
+   "cover": "单接口｜material/load 未匹配空值口径、匹配状态与名称模糊、固定排序分页与缺必填失败",
+   "precondition": "m06test-P-A 装置性材料 5 行入库（MATCHED 3／UNMATCHED 2，其中 2 行名称含「电缆」，source_table/source_row_no 互异），登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/material/load.do {\"projectId\":\"m06test-P-A\"} 取全量快照",
+     "expect": "code=\"0\"，data.count=5，items 5 行含 UNMATCHED 2 行的四空字段（SwResultController.java:126-128）"
+    },
+    {
+     "no": 2,
+     "action": "逐用例行发 matchStatus/materialName/分页/违例探针",
+     "expect": "筛选行集与固定排序按行断言；空白 projectId 落 code=\"1\"＋msg 逐字（SwResultAppService.java:800-801）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s03-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A"
+     },
+     "expect": "code=\"0\"，data.count=5，items 5 行；UNMATCHED 2 行 matchedName/stdPrice/stdTotalPrice/priceDiff 全为 null（后端不填占位值，SwResultController.java:126-128），MATCHED 3 行同四字段均非空"
+    },
+    {
+     "no": "m06-s03-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "matchStatus": "UNMATCHED"
+     },
+     "expect": "code=\"0\"，data.count=2，items 每行 matchStatus=UNMATCHED（等值筛选无枚举白名单，SwResult_SqlMap.xml:136-138）"
+    },
+    {
+     "no": "m06-s03-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "materialName": "电缆"
+     },
+     "expect": "code=\"0\"，data.count=2，items 每行 materialName 含「电缆」（前后模糊 LIKE concat('%',#{materialName},'%')，预编译无注入面，SwResult_SqlMap.xml:139-141）"
+    },
+    {
+     "no": "m06-s03-c4",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "pageNo": 2,
+      "pageSize": 2
+     },
+     "expect": "code=\"0\"，items 2 行＝固定排序口径（source_table,source_row_no,id）下第 3、4 行种子（无排序入参，SwResult_SqlMap.xml:217；pageNo 单键 >1 生效 SwResultAppService.java:854-862）"
+    },
+    {
+     "no": "m06-s03-c5",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": " "
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=工程ID不能为空（trim 空白判空，与 compare/load 同校验函数，SwResultAppService.java:800-801）"
+    },
+    {
+     "no": "m06-s03-c6",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "matchStatus": "NOT_A_DICT_CODE"
+     },
+     "expect": "code=\"0\"，data.count=0，data.items=null（字典 SW_MATERIAL_MATCH_STATUS 仅 MATCHED/UNMATCHED（docs/sql/02-dict.sql:129-130），SQL 无枚举校验，表外值等值匹配空集不报错，SwResult_SqlMap.xml:136-138）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s04",
+   "name": "成果页初始化：DONE/RUNNING 双态门禁、字典五组与失败文案",
+   "api_id": "API-m06-06",
+   "uc": "m06-UC-001",
+   "dims": [
+    "projectId"
+   ],
+   "data": "双状态种子：m06test-P-A（t_sw_project.process_status=DONE，progress=100）与 m06test-P-C（process_status=RUNNING，progress=40，fail_reason 为空）；字典 SW_DIFF_FLAG／SW_DIFF_DIMENSION／SW_COST_FILE_TYPE／SW_MATERIAL_MATCH_STATUS／SW_PROJECT_STATUS 五组在 docs/sql/02-dict.sql 可读。",
+   "expect_note": "index 为 UC-002/003 的 canViewReport/canExport 门禁判定源（SwResultController.java:262-266）；@RequestBody(required=false) 空体不走绑定期 400、落业务失败态（SwResultControllerTest.java:417-431）；字典取数异常降级空集合不阻断（SwResultAppService.java:276-287）。",
+   "cover": "单接口｜index 字典五组、DONE/RUNNING 导出门禁与空体、未知工程失败文案",
+   "precondition": "m06test-P-A（DONE，progress=100）与 m06test-P-C（RUNNING，progress=40，failReason 空）双状态种子在库，SW_* 字典五组可读，登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/index.do 分别以 P-A、P-C 的 projectId 请求",
+     "expect": "两组均 code=\"0\"，门禁字段按 processStatus==DONE 口径给出（SwResultAppService.java:302-309）"
+    },
+    {
+     "no": 2,
+     "action": "发空请求体与未知工程 ID 两枚违例探针",
+     "expect": "空体＝HTTP 200＋code=\"1\"（required=false 有意设计，SwResultController.java:268-269）；未知 ID 返回工程不存在文案（SwResultAppService.java:296-298）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s04-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A"
+     },
+     "expect": "code=\"0\"，data.projectStatus=DONE，canViewReport=true，canExport=true（门禁判据 processStatus==DONE，SwResultAppService.java:302-309），data.dicItems 含 name=thresholdFlag/hitDimension/costFileType/matchStatus/processStatus 五组（SwResultControllerTest.java:276-287）"
+    },
+    {
+     "no": "m06-s04-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-C"
+     },
+     "expect": "code=\"0\"，data.projectStatus=RUNNING，projectStatusName 为字典译名，canViewReport=false，canExport=false，progress=40，failReason=null（非 DONE 关闭查看/导出入口并给进度，SwResultControllerTest.java:262-270）"
+    },
+    {
+     "no": "m06-s04-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "请求体": "整体省略不发送（JSON body 缺省）"
+     },
+     "expect": "HTTP 200（@RequestBody(required=false) 避免绑定期 400），code=\"1\"，msg=工程ID不能为空（SwResultController.java:268-269；单测锁死 SwResultControllerTest.java:417-431）"
+    },
+    {
+     "no": "m06-s04-c4",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "m06test-GHOST"
+     },
+     "expect": "code=\"1\"，msg=工程不存在：m06test-GHOST（trim 后 findById 取不到即拒，文案拼入原工程 ID，SwResultAppService.java:296-298）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s05",
+   "name": "可导出工程清单：BR-003 入选口径、固定排序、空体成功与未登录通道",
+   "api_id": "API-m06-07",
+   "uc": "m06-UC-002",
+   "dims": [
+    "projectName",
+    "pageNo",
+    "pageOffset",
+    "pageSize"
+   ],
+   "data": "四工程种子（表结构.md 附造数约束内先删后插）：P-A m06test-配电站A（DONE，25 明细，create_time 早）；P-B m06test-配电站B（DONE，3 明细，create_time 晚于 A）；P-C m06test-在建C（RUNNING）；P-D m06test-空数据D（DONE，0 明细 0 材料）。名称前缀 m06test 保证模糊词圈定。",
+   "expect_note": "入选口径＝process_status=DONE 且存在对比明细（BR-003），状态条件写死 SQL、不接受状态入参；排序固定 p.create_time DESC, p.id ASC（SwResult_SqlMap.xml:241）；selectable 由后端计算（SwResultAppService.java:341），前端仅置灰。空体成功与 index 空体失败构成本接口对（两侧均有单测锚）。",
+   "cover": "单接口｜exportableProjects DONE 且明细>0 入选、固定排序、模糊筛选、空体成功与未登录 401 通道",
+   "precondition": "四工程种子齐备：P-A（DONE，25 明细）、P-B（DONE，3 明细，创建晚于 A）、P-C（RUNNING）、P-D（DONE，0 明细），m06test 前缀不与库存数据重名，登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/exportableProjects.do {\"projectName\":\"m06test\",\"pageSize\":10}",
+     "expect": "code=\"0\"，items 命中集合＝{m06test-P-A, m06test-P-B}（BR-003 双条件，EXPORTABLE_PARAMETER 段 SwResult_SqlMap.xml:165-173）"
+    },
+    {
+     "no": 2,
+     "action": "发空体请求与去除 bwTicket 头的请求各一次",
+     "expect": "空体＝code=\"0\" 成功分页（SwResultControllerTest.java:394-410）；无登录态按契约登记 HTTP 401（接口清单 §3.3-2 通道口径）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s05-c1",
+     "kind": "正常",
+     "params": {
+      "projectName": "m06test"
+     },
+     "expect": "code=\"0\"，items 的 projectId 集合＝{m06test-P-A, m06test-P-B}（P-C 状态非 DONE、P-D matchedJobCount=0 均不入选，BR-003），每行 matchedJobCount>0、processStatus=DONE、selectable=true（后端算 selectable，SwResultAppService.java:341）"
+    },
+    {
+     "no": "m06-s05-c2",
+     "kind": "正常",
+     "params": {
+      "projectName": "m06test",
+      "pageNo": 1,
+      "pageSize": 10
+     },
+     "expect": "items 顺序＝m06test-P-B 在 m06test-P-A 之前（create_time DESC，种子 B 晚于 A；排序写死 SQL 不接受排序入参，SwResult_SqlMap.xml:241）"
+    },
+    {
+     "no": "m06-s05-c3",
+     "kind": "正常",
+     "params": {
+      "projectName": "空数据"
+     },
+     "expect": "code=\"0\"，data.count=0，data.items=null（名称仅命中 P-D，但其 0 明细被 BR-003 的明细存在条件过滤，count=0 短路不查列表，SwResult_SqlMap.xml:165-173；SwResultAppService.java:332-334）"
+    },
+    {
+     "no": "m06-s05-c4",
+     "kind": "正常",
+     "params": {
+      "请求体": "整体省略不发送（JSON body 缺省）"
+     },
+     "expect": "HTTP 200，code=\"0\"，data 含 items/count 结构完整（本接口无条件分页、无必填校验，空体亦成功，SwResultControllerTest.java:394-410；与 index 空体失败态构成口径对照对）"
+    },
+    {
+     "no": "m06-s05-c5",
+     "kind": "异常",
+     "violate": "越权",
+     "params": {
+      "headers": "不携带 bwTicket 登录态头"
+     },
+     "expect": "契约登记口径 HTTP 401（/result/** 不在免登清单，登录拦截先于业务层，接口清单 §3.3-2：框架通道细节本仓 jar 无源码正证）；实测若为 HTTP 200＋包络 code=401 即偏离登记口径，按 code 档登缺陷后如实记录"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s06",
+   "name": "批量导出：同步流分支、FILTERED 筛选说明行与三类门禁失败文案",
+   "api_id": "API-m06-03",
+   "uc": "m06-UC-002",
+   "dims": [
+    "exportScope",
+    "projectIds",
+    "filterThresholdFlag",
+    "filterHitDimension",
+    "filterCostFileType"
+   ],
+   "data": "可导出集＝P-A m06test-配电站A（BUDGET，25 明细，OVER_THRESHOLD 7 行且全部含 TOTAL 的 3 行属之）＋P-B m06test-配电站B（SETTLEMENT，3 明细均 NORMAL）；入选数 2 ≤ 异步阈值缺省 50（bwapp.sw.export.async-threshold 未在 application.yml 声明，SwResultAppService.java:190-191）→ 走同步文件流分支；库内无 ESTIMATE 类型可导出工程。xlsx 解析依赖 openpyxl（docs/itest/itestcode/requirements.txt 在列）。",
+   "expect_note": "三态响应判定：门禁失败→HTTP 200 JSON code=\"1\"（SwResultController.java:174-177）；≤阈值→octet-stream 文件流＋Content-Disposition（downFile，SwResultController.java:334-340）；>阈值→JSON 异步任务态（本场景组不触发，见 m06-s07 注）。文件断言只到流与 openpyxl 可读结构层（导出产物落库列 bw_attr_file 本仓无 DDL，禁 DB 层断言，表结构.md §m06 缺口声明）。",
+   "cover": "单接口｜exportBatch ALL 与 FILTERED 文件流、同步分支判定、三类门禁失败文案与剔除说明",
+   "precondition": "P-A（25 明细/BUDGET）与 P-B（3 明细/NORMAL）在可导出集且总数 2≤异步阈值缺省 50（同步流分支可达），库内无 ESTIMATE 类型可导出工程，openpyxl 可用，登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/exportBatch.do {\"exportScope\":\"ALL\"} 收响应头与文件体",
+     "expect": "Content-Type=application/octet-stream，文件体可被 openpyxl 打开为工作簿（BR-008 xlsx 格式口径）"
+    },
+    {
+     "no": 2,
+     "action": "逐用例行发 FILTERED 组合与三枚门禁违例请求",
+     "expect": "门禁行均 HTTP 200＋code=\"1\"＋契约 msg 逐字（ExportGateChecker.java 三处文案，见用例行锚）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s06-c1",
+     "kind": "正常",
+     "params": {
+      "exportScope": "ALL"
+     },
+     "expect": "HTTP 200 文件流：Content-Type=application/octet-stream（框架统一 MIME 非 xlsx MIME，SwResultController.java:317-321），Content-Disposition 文件名匹配 评审差异分析表_\\d{14}\\.xlsx（SwResultAppService.java:377-383 判定入选数 2≤50 走同步流；文件名拼装 ExportFileStore.java:107-109），openpyxl 解析后文件文本同时含「m06test-配电站A」与「m06test-配电站B」工程名（一次批量生成一个文件 BR-004，每工程分节 BR-005）"
+    },
+    {
+     "no": "m06-s06-c2",
+     "kind": "正常",
+     "params": {
+      "exportScope": "FILTERED",
+      "filterThresholdFlag": "OVER_THRESHOLD",
+      "filterHitDimension": "TOTAL"
+     },
+     "expect": "文件流响应；汇总表节保留 3 行明细（P-A OVER_THRESHOLD∩TOTAL 种子 3 行，BR-009 行筛选）；Sheet 第 2 行为筛选条件说明行且文本含 OVER_THRESHOLD 与 TOTAL（筛选态导出注明条件 BR-009）；P-B 明细筛空，文件内该工程按剔除说明处理不出现空节明细（BR-005）"
+    },
+    {
+     "no": "m06-s06-c3",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "exportScope": "  "
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=请选择导出范围（DTO 不校验、门禁收口 trim 判空，ExportGateChecker.java:91-94）"
+    },
+    {
+     "no": "m06-s06-c4",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "exportScope": "MANUAL",
+      "projectIds": []
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=请至少选择一个工程（MANUAL 空勾选前置拒绝于取数前，null 视作空集合同口径，ExportGateChecker.java:95-100）"
+    },
+    {
+     "no": "m06-s06-c5",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "exportScope": "FILTERED",
+      "filterCostFileType": "ESTIMATE"
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=暂无可导出的已完成工程，请先完成处理（ESTIMATE 为字典合法值但库内无该类型工程可入选，BR-003 入选集空时门禁文案，ExportGateChecker.java:110-113）"
+    },
+    {
+     "no": "m06-s06-c6",
+     "kind": "正常",
+     "params": {
+      "exportScope": "ALL",
+      "projectIds": [
+       "m06test-P-A"
+      ]
+     },
+     "expect": "文件流响应不被勾选校验拦截（ALL/FILTERED 忽略 projectIds，仅 MANUAL 消费该字段，ExportBatchRequest.java:43），Content-Type=application/octet-stream"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s07",
+   "name": "导出进度查询：未知任务兜底业务态与 taskId 两形失败文案",
+   "api_id": "API-m06-04",
+   "uc": "m06-UC-002",
+   "dims": [
+    "taskId"
+   ],
+   "data": "无需新增种子；场景组内 exportBatch 走同步流分支（入选 2≤阈值 50）不产生真实任务号，进度注册表（进程内存，不落库）在本场景时钟保持为空。",
+   "expect_note": "真实异步任务全链路（RUNNING→DONE 轮询＋attId 下载）本轮不可构造：转后台需入选工程数>async-threshold 缺省 50（SwResultAppService.java:190-191/:384，application.yml 未声明该键），接口侧无阈值注入面，已在 overview.notes 注因留痕。本场景覆盖契约钉死的接口面：必填校验＋未知任务兜底（避免前端无限轮询的设计行为）。",
+   "cover": "单接口｜exportProgress 未知任务兜底业务态与 taskId 空串、null 两形失败文案",
+   "precondition": "无在途异步导出任务（同步分支不产生 taskId，种子 2 工程低于阈值 50，内存注册表为空），登录态有效；本场景不依赖真实任务号",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/exportProgress.do 以 32 位十六进制未知任务号请求",
+     "expect": "HTTP 200，code=\"0\"＋data.status=FAILED＋message=导出任务已失效，请重新导出（成功包络内业务失败态兜底，SwResultAppService.java:705-711）"
+    },
+    {
+     "no": 2,
+     "action": "分别以空串与显式 null 的 taskId 发两枚违例探针",
+     "expect": "两形均 code=\"1\"＋msg=任务标识不能为空（空白/空值同校验出口，SwResultAppService.java:436-438）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s07-c1",
+     "kind": "正常",
+     "params": {
+      "taskId": "f0e1d2c3b4a5968778695a4b3c2d1e0f"
+     },
+     "expect": "HTTP 200，code=\"0\"，data.status=FAILED，data.message=导出任务已失效，请重新导出（内存注册表无此任务或进程重启后失效的兜底态，不抛错不 404，SwResultAppService.java:705-711），data.downloadUrl 为 null（仅 attId 非空才生成，ExportProgressVO.java:27-63）"
+    },
+    {
+     "no": "m06-s07-c2",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "taskId": ""
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=任务标识不能为空（空白判空，SwResultAppService.java:436-438）"
+    },
+    {
+     "no": "m06-s07-c3",
+     "kind": "异常",
+     "violate": "空值",
+     "params": {
+      "taskId": null
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=任务标识不能为空（字段显式 null 与空串分形探针，同一 trim 判空出口，SwResultController.java:214）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s08",
+   "name": "单工程导出：双 Sheet 名称与文件名规则、空表放行、勾选组合与门禁文案",
+   "api_id": "API-m06-05",
+   "uc": "m06-UC-003",
+   "dims": [
+    "projectId",
+    "exportContents",
+    "filterThresholdFlag",
+    "filterHitDimension",
+    "filterMatchStatus"
+   ],
+   "data": "P-A m06test-配电站A（DONE，25 明细＋5 材料行，两表齐）；P-D m06test-空数据D（DONE，两表全空）；P-C m06test-在建C（RUNNING）。恒同步文件流接口（无异步分支，SwResultController.java:227-230）；xlsx 结构断言经 openpyxl。",
+   "expect_note": "文件名口径：<工程名>_对比成果表_yyyyMMddHHmmss.xlsx，两表全空追加 _无对比数据，工程名清洗非法字符限长 60（ExportFileStore.java:123-129/:148-154）；空表提示只体现在文件名标记、响应体不回传 message（SwResultAppService.java:421 vs SwResultController.java:250-251）。导出产物禁 DB 层断言（bw_attr_file 无 DDL）。",
+   "cover": "单接口｜exportOne 双 Sheet 名称与文件名规则、空表放行、勾选组合、筛选行集与四门禁失败文案",
+   "precondition": "P-A（DONE，两表齐：25 明细+5 材料）、P-D（DONE，两表全空）、P-C（RUNNING）在库，openpyxl 依赖可用，登录态有效",
+   "steps": [
+    {
+     "no": 1,
+     "action": "POST /result/exportOne.do {\"projectId\":\"m06test-P-A\",\"exportContents\":[\"COMPARE\",\"MATERIAL\"]} 收流落临时文件",
+     "expect": "文件流响应，openpyxl 可打开，工作表名含「作业对比汇总表」与「装置性材料明细」两表（BR-007）"
+    },
+    {
+     "no": 2,
+     "action": "逐用例行发空表工程、单勾选、筛选与四枚门禁违例请求",
+     "expect": "违例行均 HTTP 200＋code=\"1\"＋契约 msg 逐字（SwResultAppService.java:403-413 文案链）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s08-c1",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "exportContents": [
+       "COMPARE",
+       "MATERIAL"
+      ]
+     },
+     "expect": "HTTP 200 文件流：Content-Type=application/octet-stream，URLDecode 后文件名以「m06test-配电站A_对比成果表_」开头、以 .xlsx 结尾且无 _无对比数据 标记（ExportFileStore.java:123-129），openpyxl 工作表名含「作业对比汇总表」与「装置性材料明细」（两张表固定＋名称固定 BR-007）"
+    },
+    {
+     "no": "m06-s08-c2",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-D",
+      "exportContents": [
+       "COMPARE",
+       "MATERIAL"
+      ]
+     },
+     "expect": "仍返回文件流成功不拒绝（两表全空放行，单工程导出默认含两张表 BR-006），URLDecode 后文件名以 _无对比数据.xlsx 结尾（空表标记 ExportFileStore.java:123-129），openpyxl 两工作表均仅表头行、数据行数 0（仅表头文件 BR-006）"
+    },
+    {
+     "no": "m06-s08-c3",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "exportContents": [
+       "COMPARE"
+      ]
+     },
+     "expect": "文件流响应；openpyxl 工作表仅「作业对比汇总表」一个，材料明细表 absent（勾选决定 Sheet 组成，勾选枚举 COMPARE/MATERIAL，ExportOneRequest.java:28/:31；勾选口径 BR-006）"
+    },
+    {
+     "no": "m06-s08-c4",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": "m06test-P-A",
+      "exportContents": []
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=请至少选择一项导出内容（空集合拒绝，文案常量 SwResultAppService.java:404-406）"
+    },
+    {
+     "no": "m06-s08-c5",
+     "kind": "异常",
+     "violate": "缺必填",
+     "params": {
+      "projectId": null,
+      "exportContents": [
+       "COMPARE"
+      ]
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=工程ID不能为空（null 与空白共用同一判空校验，SwResultAppService.java:799-804）"
+    },
+    {
+     "no": "m06-s08-c6",
+     "kind": "异常",
+     "violate": "不存在",
+     "params": {
+      "projectId": "m06test-GHOST",
+      "exportContents": [
+       "COMPARE"
+      ]
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=工程不存在：m06test-GHOST（trim 后按主键取工程失败即拒，文案拼原 ID，SwResultAppService.java:407-410）"
+    },
+    {
+     "no": "m06-s08-c7",
+     "kind": "异常",
+     "violate": "边界值",
+     "params": {
+      "projectId": "m06test-P-C",
+      "exportContents": [
+       "COMPARE"
+      ]
+     },
+     "expect": "HTTP 200，code=\"1\"，msg=工程尚未处理完成，暂不可导出（P-C 状态 RUNNING 处于 DONE 门禁不通过的最近状态，判据 processStatus==DONE，SwResultAppService.java:411-413/:887-889）"
+    },
+    {
+     "no": "m06-s08-c8",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "exportContents": [
+       "COMPARE",
+       "MATERIAL"
+      ],
+      "filterThresholdFlag": "OVER_THRESHOLD"
+     },
+     "expect": "文件流响应；汇总表 Sheet 数据行=7（种子 OVER_THRESHOLD 行数，行筛选 ExportFilters.java:55）；材料明细 Sheet 仍 5 行（阈值筛选不作用于材料表）；汇总表 Sheet 第 2 行筛选条件说明文本含 OVER_THRESHOLD（筛选注明 BR-009）"
+    },
+    {
+     "no": "m06-s08-c9",
+     "kind": "正常",
+     "params": {
+      "projectId": "m06test-P-A",
+      "exportContents": [
+       "COMPARE",
+       "MATERIAL"
+      ],
+      "filterMatchStatus": "UNMATCHED"
+     },
+     "expect": "文件流响应；材料明细 Sheet 数据行=2（UNMATCHED 种子数，行筛选 ExportFilters.java:79-82）；汇总表 Sheet 数据行=25 不受材料筛选影响；材料表筛选条件说明文本含 UNMATCHED（筛选注明 BR-009）"
+    }
+   ]
+  },
+  {
+   "sid": "m06-s09",
+   "name": "只读重放幂等与跨接口同口径对账（展示口径=m05 落库结果）",
+   "api_id": "API-m06-01",
+   "apis": [
+    "API-m06-01",
+    "API-m06-02",
+    "API-m06-06",
+    "API-m06-07"
+   ],
+   "uc": "BR-002",
+   "dims": [
+    "projectId"
+   ],
+   "data": "复用 s01~s05 种子（P-A/P-B/P-C/P-D）；本场景组为纯读，不新增不修改库内行。",
+   "expect_note": "BR-002：对比成果展示口径与 05 落库结果一致、不重算——跨接口同字段读数必须同源（compare/load 行数＝exportableProjects.matchedJobCount＝该工程 t_sw_compare_detail 行数，口径唯一 SwResult_SqlMap.xml:158）；重放查询不改变服务端状态（本模块无写接口，导出外无库内产物）。",
+   "cover": "多接口联动｜compare 重放幂等与 exportableProjects、material、index 跨接口同口径对账",
+   "precondition": "s01~s05 只读消费后种子零变更前提（本组不写库），compare/load 全量 25 行与 material/load 全量 5 行快照已入场景变量",
+   "steps": [
+    {
+     "no": 1,
+     "action": "compare/load 以同一请求体连续请求两次并 diff 两次响应",
+     "expect": "两次响应 JSON 逐字段一致（code、count=25、items 行序与取值），无时间戳抖动字段（SwResultControllerTest.java:111 包络结构）"
+    },
+    {
+     "no": 2,
+     "action": "串联 compare/load → exportableProjects → material/load → index 做同源对账",
+     "expect": "跨接口同口径读数一致（matchedJobCount=count(compare_detail 行)，SwResult_SqlMap.xml:158；门禁字段与状态一致，SwResultAppService.java:302-309）"
+    }
+   ],
+   "cases": [
+    {
+     "no": "m06-s09-c1",
+     "kind": "正常",
+     "params": {
+      "场景": "compare/load 重放幂等",
+      "请求体": {
+       "projectId": "m06test-P-A"
+      }
+     },
+     "expect": "两次响应的 code、data.count=25、items 行序与逐行取值完全一致（重放不改变服务端状态，展示口径＝m05 落库直读不重算 BR-002）"
+    },
+    {
+     "no": "m06-s09-c2",
+     "kind": "正常",
+     "params": {
+      "场景": "跨接口同源对账",
+      "接口1": "compare/load {\"projectId\":\"m06test-P-A\"}",
+      "接口2": "exportableProjects {\"projectName\":\"m06test-配电站A\"}"
+     },
+     "expect": "接口1 data.count=25 与接口2 中 m06test-P-A 行的 matchedJobCount=25 相等（已匹配作业数＝该工程 t_sw_compare_detail 行数，口径唯一，SwResult_SqlMap.xml:158；BR-002）"
+    },
+    {
+     "no": "m06-s09-c3",
+     "kind": "正常",
+     "params": {
+      "场景": "material 快照一致＋index 门禁稳定",
+      "接口1": "material/load {\"projectId\":\"m06test-P-A\"} 二次请求",
+      "接口2": "index {\"projectId\":\"m06test-P-A\"} 二次请求"
+     },
+     "expect": "material data.count=5 与快照一致；index canExport=true 两次一致且 dicItems 五组内容两次一致（字典读取路径同一，SwResultAppService.java:276-287；只读查询无副作用 BR-002）"
+    }
+   ]
+  }
+ ]
+}

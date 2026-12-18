@@ -29,6 +29,7 @@ python -X utf8 -m pytest -m m00 -q --junitxml=../.scratch/junit_m00.xml   # 模�
 
 | 模块 | 说明页 | 场景/用例 | 真实执行（P/S/F） | 状态（接口测试设计基线＋交付分支） |
 | --- | --- | --- | --- | --- |
-| 待脚本批次产出 | — | — | — | — |
+| m03 标准作业条目匹配 | `m03_standard_job_match/README.md` | 12/78 | 未执行（缺 test1 运行环境与凭据，见 LARI-29 收口评论） | 契约基线 5e0fb57；脚本 12 文件 `script_lint` FAIL=0；分支 `itest/LARI-4-8mod` |
 
-- 合计：<场景数> 场景 <用例数> 用例＝<passed> passed＋<skipped> skipped＋<failed> failed（脚本批次单收口时按 junit 汇总刷新；skip 逐条记因见各模块说明页与 `docs/itest/itestcode/bug.md`）。
+- 合计：12 场景 78 用例＝0 passed＋0 skipped＋0 failed（本轮无执行留痕：`~/.config/itest/test1.env` 与 test1 服务在本机不可得，未跑即不填数；skip 逐条记因见各模块说明页与 `docs/itest/itestcode/bug.md`）。
+
